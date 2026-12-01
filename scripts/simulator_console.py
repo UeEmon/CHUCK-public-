@@ -95,7 +95,11 @@ class Console:
         next_tick = time.monotonic()
         while not self.stop_event.is_set():
             if self.running:
-                self.tick()
+                try:
+                    self.tick()
+                except Exception as error:  # noqa: BLE001
+                    # One failed round (e.g. the gateway being recreated) must not end the sending thread for good.
+                    self.note(f'送信に失敗しました（次の間隔で再試行します）: {type(error).__name__}: {error}')
                 next_tick += self.interval
                 self.stop_event.wait(max(0.05, next_tick - time.monotonic()))
             else:

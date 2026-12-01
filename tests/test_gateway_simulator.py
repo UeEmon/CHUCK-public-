@@ -100,6 +100,25 @@ class SimulatorTests(unittest.TestCase):
         self.assertTrue(abs(console.stations['car-nmea']['lat']-34.5)<0.1)
         with self.assertRaises(jig.JigError):console.action(dict(action='update',id='car-nmea',lat=95))
 
+    def test_console_keeps_sending_after_an_unexpected_error(self):
+        # The gateway container being recreated once ended the sending thread for good (2026-11-12).
+        stations=[s for s in jig.load_scenario(None) if s['transport']=='http-json']
+        console=simulator_console.Console(self.gateway(),stations,interval=0.5)
+        calls=[];real=console.gateway.send
+        def flaky(*a,**k):
+            calls.append(1)
+            if len(calls)==1:raise RuntimeError('temporary failure in name resolution')
+            return real(*a,**k)
+        console.gateway.send=flaky
+        console.start_thread();self.addCleanup(console.close)
+        console.action(dict(action='start'))
+        station=console.stations[stations[0]['id']];deadline=time.monotonic()+10
+        while station['sent']<1 and time.monotonic()<deadline:time.sleep(0.1)
+        self.assertTrue(console.thread.is_alive())
+        self.assertGreaterEqual(len(calls),2)
+        self.assertGreaterEqual(station['sent'],1)
+        self.assertTrue(any('送信に失敗しました' in line for line in console.log))
+
     def test_console_server_requires_its_token_and_loopback_host(self):
         console=simulator_console.Console(self.gateway(),jig.load_scenario(None))
         server,token=simulator_console.make_server(console,0)
