@@ -100,6 +100,15 @@ def download(key, force=False):
     return raw, fetched_at, ORIGINS.get(headers.get('X-Origin'), 'api')
 
 
+def country_table():
+    """The container's IP-to-country table for the access analytics (geoip.py), its edition (YYYY-MM) and when it was fetched."""
+    raw, headers = request('/api/geoip')
+    edition = headers.get('X-Edition', '')
+    if not re.fullmatch(r'\d{4}-\d{2}', edition):
+        raise PublicDataError('取得用コンテナに接続できないか、応答が不正です')
+    return raw, edition, timestamp(headers.get('X-Fetched-At'))
+
+
 def fetcher_request(path, headers=None):
     base = base_url().rstrip('/')
     token = os.environ.get('HF_PUBLIC_DATA_TOKEN', '')

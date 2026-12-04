@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>アクセス解析 — CHUCK</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div class="brand">CHUCK 管理</div><select id="language" aria-label="Language" style="width:auto;margin-left:auto"><option value="ja">日本語</option><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="it">Italiano</option><option value="pt">Português</option><option value="de">Deutsch</option><option value="ko">한국어</option></select><a href="/" style="margin-left:12px;color:var(--accent)">アプリに戻る</a></header>
+<div class="workspace" style="max-width:1100px;margin:auto">
+<p id="status" class="muted" role="status"></p>
+<div class="panel">
+<div class="panel-title"><h3>アクセス解析</h3><label>期間<select id="analytics-days"><option value="1">本日</option><option value="7">7日間</option><option value="30" selected>30日間</option><option value="90">90日間</option><option value="365">365日間</option></select></label></div>
+<p class="hint">公開サイトの利用状況です（管理サイトからのアクセスは含みません）。外部の解析サービスやCookieは使わず、日ごとの件数だけをサーバーに保存します。訪問者は接続元IPとブラウザの種類を、日ごとに変わる乱数と合わせてハッシュ化して数えます。乱数は保存しないため、IPには戻せず、別の日の訪問者とも結び付けられません。日付は日本時間です。</p>
+<div id="analytics-summary" class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
+<div id="analytics-chart"></div>
+</div>
+<div class="panel"><h3>日別の推移</h3><div id="analytics-daily" class="table-wrap"></div></div>
+<div class="panel"><h3>機能別の利用</h3><p class="hint">「開いた回数」はアプリを開くたびに各タブ（機能）を初めて開いた回数で、最初に表示されるタブを含みます。「計算の実行回数」はその機能で実行した計算の回数です。</p><div id="analytics-features" class="table-wrap"></div></div>
+<div class="panel"><h3>計算の利用回数</h3><p class="hint">「上限で拒否」は計算回数の上限に達して実行しなかった回数です。</p><div id="analytics-api" class="table-wrap"></div></div>
+<div class="panel"><h3>ページ別の表示回数</h3><div id="analytics-pages" class="table-wrap"></div></div>
+<div class="panel"><h3>国・地域別の訪問者</h3><p class="hint">その日に初めて訪れた訪問者を、接続元IPから判定した国・地域ごとに数えます。保存するのは国・地域の記号だけです。</p><div id="analytics-countries" class="table-wrap"></div><p id="analytics-geoip" class="hint"></p></div>
+<div class="panel"><h3>表示言語</h3><p class="hint">アプリを開いたときの表示言語ごとの回数です。</p><div id="analytics-languages" class="table-wrap"></div></div>
+<p id="analytics-retention" class="hint"></p>
+</div>
+<script src="analytics-admin.js"></script><script src="i18n-messages.js"></script><script src="support-messages.js"></script><script src="i18n.js"></script>
+</body></html>

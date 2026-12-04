@@ -20,6 +20,7 @@ CHUCKが使う公開データ（NOAA SWPCの平滑SSN・障害レベル・Kp指�
 - API（いずれも `Authorization: Bearer <HF_PUBLIC_DATA_TOKEN>` が必要。ブラウザからの直接アクセスは拒否）
   - `GET /api/data/<種類>`：提供元の応答そのもの。`X-Fetched-At` に取得時刻（UNIX秒）、`X-Origin` に入手経路（download／bundle／upload）
   - `GET /api/export`：連携ファイル
+  - `GET /api/geoip`：公開版のアクセス解析で使う国・地域の判定表（DB-IP IP to Country Lite、CC BY 4.0）。公開環境で毎日確認し、月ごとの新しい版が出ていれば取得して、国・地域ごとの範囲にまとめた形で保存します。`X-Edition` に版（YYYY-MM）。連携ファイルには含めず、オンプレミス（ファイル連携）では取得しません
   - `GET /api/status`：各データの取得時刻、GIROの設定（`giro_enabled`）、データの取得元（`source`：internet／file）、最後にファイルを取り込んだ時刻（`imported_at`）
   - `POST /api/import`（`Content-Type: application/json`、16 MB以下）：連携ファイルまたはNOAA SWPCのJSONファイル。定期ジョブなどからの取り込み用です（管理画面の取り込みと同じ処理）。検証して保存し、連携ファイルは手元より新しいデータだけを置き換えます。不正なファイルは400
   - `GET /api/health`：死活確認（認証なし）

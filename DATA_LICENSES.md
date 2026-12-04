@@ -99,4 +99,20 @@
 - https://creativecommons.org/licenses/by-nc-sa/4.0/
 - https://giro.uml.edu/didbase/scaled.php
 
+## DB-IP（IP to Country Lite）
+
+- **使用対象**：公開版の管理画面のアクセス解析：訪問者の接続元IPから国・地域を判定（公開データ取得用コンテナが月1回取得）
+- **接続状況**：公開版で使用（利用者には表示しない）
+- **適用条件・確認状況**：CC BY 4.0（2026-12-04確認）
+- **出典表示**：IP Geolocation by DB-IP（https://db-ip.com）
+
+- DB-IP.comへの出典表示を条件に、商用を含む利用・改変・再配布が認められています。判定結果を表示・利用するWebページにはDB-IP.comへのリンクを置きます。本システムではアクセス解析の画面にリンクを表示します。
+- 本システムは表を国・地域ごとの範囲にまとめた形に変換し、メモリ上で判定します。保存するのは国・地域の記号ごとの件数だけで、IPアドレスは保存しません。
+- IPからの国・地域の判定は推定で、正確性は保証されません。VPN・プロキシ経由の利用者は別の国・地域として数えられることがあります。
+
+原文・参照先：
+
+- https://db-ip.com/db/download/ip-to-country-lite
+- https://creativecommons.org/licenses/by/4.0/
+
 この文書は app/static/data-licenses.json から scripts/build_data_notices.py で生成します。原文の代替ではありません。

@@ -19,10 +19,14 @@ Where the data comes from is HF_PUBLIC_DATA_SOURCE:
   a link file written by a container in the public environment, or from NOAA
   JSON files, imported on this container's admin page.
 
+It also downloads DB-IP's free IP-to-country table once a month (geoip.py) for the
+per-country counts of CHUCK's access analytics, served at GET /api/geoip. It is
+not part of the link file: on premises there is no public site to analyse.
+
 The fetcher's own admin page (public_data_ui.py) shows the sources and turns GIRO on or off, and
 runs the space weather daily briefing (briefing.py) with the generative AI chosen per step.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -37,6 +41,7 @@ from urllib.parse import urlparse, parse_qs
 from urllib.request import Request, urlopen
 
 from observations import DRAP_URL, NICT_URL, GIRO_URL, GIRO_STATIONS, giro_body, parse_drap, parse_nict, parse_giro
+import geoip
 from briefing import Briefing, THREE_DAY, THREE_DAY_URL, parse_three_day, release_flags
 from public_data_ui import PublicDataUI
 from public_data import BUNDLE_FORMAT, KEY, MAX_BUNDLE, MAX_RAW
@@ -78,6 +83,75 @@ def sources(giro_enabled=None):
         for code in GIRO_STATIONS:
             table[code] = (GIRO_URL, lambda code=code: giro_body(code), 300, text_check(lambda text, code=code: parse_giro(text, code)))
     return table
+
+
+GEOIP_URL = 'https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz'
+GEOIP_MAX = 64_000_000
+GEOIP_RETRY_SECONDS = 6 * 3600
+
+
+class CountryTable:
+    """DB-IP IP-to-country lite (CC BY 4.0), checked daily and replaced when a new monthly edition is out."""
+    def __init__(self, directory, opener=None, clock=time.time):
+        self.directory = Path(directory)
+        self.opener = opener or (lambda url: urlopen(Request(url, headers={'User-Agent': 'HF-Propagation-JP/0.3'}), timeout=60))
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.tried_at = 0
+        self.error = None
+
+    def meta(self):
+        try:
+            value = json.loads((self.directory / 'geoip-country.json').read_text())
+            return value if isinstance(value, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def months(self):
+        now = datetime.fromtimestamp(self.clock(), timezone.utc)
+        previous = now.replace(day=1) - timedelta(days=1)
+        return [now.strftime('%Y-%m'), previous.strftime('%Y-%m')]
+
+    def due(self):
+        meta = self.meta()
+        return (source() == 'internet' and (not meta or meta.get('edition') != self.months()[0])
+                and self.clock() - self.tried_at >= GEOIP_RETRY_SECONDS)
+
+    def refresh(self):
+        """Download this month's edition (or last month's until it is out); failures keep the previous table."""
+        with self.lock:
+            self.tried_at = self.clock()
+            for month in self.months():
+                if (self.meta() or {}).get('edition') == month:
+                    return None
+                url = GEOIP_URL.format(month=month)
+                try:
+                    with self.opener(url) as response:
+                        raw = response.read(GEOIP_MAX + 1)
+                    if len(raw) > GEOIP_MAX:
+                        raise ValueError('response too large')
+                    table = geoip.build(raw)
+                    geoip.Countries().load(table)
+                except Exception as e:
+                    print(f'public-data: geoip {month} failed: {type(e).__name__}', flush=True)
+                    continue
+                self.directory.mkdir(parents=True, exist_ok=True)
+                temporary = self.directory / 'geoip-country.tmp'
+                temporary.write_bytes(table)
+                temporary.replace(self.directory / 'geoip-country.bin')
+                (self.directory / 'geoip-country.json').write_text(json.dumps({'edition': month, 'url': url, 'fetched_at': self.clock(),
+                                                                              'sha256': hashlib.sha256(table).hexdigest()}))
+                self.error = None
+                return None
+            self.error = '国別の表を取得できませんでした'
+            return self.error
+
+    def latest(self):
+        meta = self.meta()
+        try:
+            return (self.directory / 'geoip-country.bin').read_bytes(), meta
+        except OSError:
+            return None, None
 
 
 # While a briefing edition waits for its data (00:00-03:00 UTC, and 12:00-15:00 UTC when that edition is on),
@@ -235,6 +309,7 @@ class Fetcher:
 
 
 FETCHER = Fetcher(DATA)
+COUNTRIES = CountryTable(DATA)
 # Space weather daily briefing (local files only). Its scheduler is off unless HF_BRIEFING_SCHEDULER_ENABLED=1.
 BRIEFING = Briefing(DATA, refresh=lambda: FETCHER.refresh_due(every=True))
 FETCHER.fast = lambda: release_flags()['scheduler_enabled'] and BRIEFING.window_open()
@@ -244,6 +319,8 @@ def loop():
     while True:
         try:
             FETCHER.refresh_due()
+            if COUNTRIES.due():
+                COUNTRIES.refresh()
             edition = BRIEFING.due()
             if edition:
                 BRIEFING.start('live', run_date=edition[0], scheduled=True, hour=edition[1])
@@ -338,6 +415,14 @@ class Handler(PublicDataUI, BaseHTTPRequestHandler):
             if url.path == '/api/export':
                 if self.authorize():
                     self.send(200, FETCHER.bundle(), 'application/json', [('Content-Disposition', f'attachment; filename="{BUNDLE_FORMAT}.json"')])
+                return
+            if url.path == '/api/geoip':
+                # IP-to-country table for CHUCK's access analytics (internet mode only).
+                if self.authorize():
+                    raw, meta = COUNTRIES.latest()
+                    if raw is None or not meta:
+                        return self.json(503, {'error': 'まだ取得できていません'})
+                    self.send(200, raw, 'application/octet-stream', [('X-Fetched-At', repr(meta.get('fetched_at'))), ('X-Edition', str(meta.get('edition')))])
                 return
             if url.path == '/api/briefing/published':
                 # Released briefings for CHUCK's space weather tab (the only place they are published).

@@ -200,6 +200,77 @@ class PublicModeTests(unittest.TestCase):
             self.assertIn("'"+word+"'",script);self.assertIn(word,entries)
         self.assertEqual(set(self.public.COST),set(re.findall(r"'(/api/[a-z-]+)':",script.split('LABELS=',1)[1].split('};',1)[0])))
 
+    def browser(self,path,data=None,admin=False):
+        headers={'Content-Type':'application/json','Origin':self.url,'User-Agent':'Mozilla/5.0 Firefox/140.0'}
+        if admin:headers['X-Chuck-Admin']=SECRET
+        req=urllib.request.Request(self.url+path,data=json.dumps(data).encode() if data is not None else None,headers=headers)
+        try:
+            with urllib.request.urlopen(req) as r:return r.status,r.read()
+        except urllib.error.HTTPError as e:return e.code,e.read()
+
+    def test_access_analytics(self):
+        report=lambda:json.loads(self.request('/api/admin/analytics?days=7',admin=True)[1])
+        self.assertEqual(self.request('/api/admin/analytics')[0],403)
+        self.assertEqual(self.request('/api/admin/analytics?days=x',admin=True)[0],400)
+        before=report()
+        for path in ('/','/catalog.html','/data-licenses.html'):self.assertEqual(self.browser(path)[0],200)
+        self.browser('/',admin=True);self.browser('/limits-admin.html')
+        self.assertEqual(self.browser('/api/analytics/language',dict(language='fr'))[0],204)
+        self.assertEqual(self.browser('/api/analytics/language',dict(language='xx'))[0],400)
+        self.assertEqual(self.browser('/api/analytics/language',dict(language='fr'),admin=True)[0],204)
+        self.assertEqual(self.browser('/api/analytics/feature',dict(feature='mesh'))[0],204)
+        self.assertEqual(self.browser('/api/analytics/feature',dict(feature='positions'))[0],400)
+        previous=self.public.LIMITER;self.public.LIMITER=self.public.RateLimiter(0,60)
+        try:self.assertEqual(self.browser('/api/predict',dict(tx_lat=35.3,tx_lon=139.67,rx_lat=13.45,rx_lon=144.75))[0],429)
+        finally:self.public.LIMITER=previous
+        after=report()
+        delta=lambda key:after['summary'][key]-before['summary'][key]
+        self.assertEqual((delta('page_views'),after['pages'].get('/',0)-before['pages'].get('/',0)),(3,1))
+        self.assertGreaterEqual(after['summary']['visitors'],1)
+        self.assertEqual(after['languages'].get('fr',0)-before['languages'].get('fr',0),1)
+        self.assertEqual(after['features'].get('mesh',0)-before['features'].get('mesh',0),1)
+        self.assertIn('loaded',after['country_table'])
+        self.assertGreaterEqual(sum(after['countries'].values()),1)
+        self.assertEqual(after['limited'].get('/api/predict',0)-before['limited'].get('/api/predict',0),1)
+        self.assertEqual(len(after['days']),7)
+        # Only same-origin beacons are counted.
+        req=urllib.request.Request(self.url+'/api/analytics/language',data=b'{"language":"ja"}',headers={'Content-Type':'application/json','Origin':'https://evil.example'})
+        with self.assertRaises(urllib.error.HTTPError) as e:urllib.request.urlopen(req)
+        self.assertEqual(e.exception.code,403)
+
+    def test_country_table_comes_from_the_public_data_container(self):
+        import geoip,public_data_server
+        store=tempfile.TemporaryDirectory();self.addCleanup(store.cleanup)
+        table=public_data_server.CountryTable(store.name)
+        with unittest.mock.patch.object(public_data_server,'COUNTRIES',table),\
+             unittest.mock.patch.object(self.public,'COUNTRIES',geoip.Countries()),unittest.mock.patch.dict(self.public.COUNTRY_TABLE,clear=True):
+            self.public.load_countries()
+            self.assertFalse(self.public.COUNTRIES.loaded);self.assertTrue(self.public.COUNTRY_TABLE['error'])
+            Path(store.name,'geoip-country.bin').write_bytes(geoip.build(b'1.0.0.0,1.255.255.255,JP\n2.0.0.0,255.255.255.255,US\n'))
+            Path(store.name,'geoip-country.json').write_text(json.dumps({'edition':'2026-12','fetched_at':1.0}))
+            self.public.load_countries()
+            self.assertEqual((self.public.COUNTRIES.lookup('1.2.3.4'),self.public.COUNTRY_TABLE['edition'],self.public.COUNTRY_TABLE['error']),('JP','2026-12',None))
+            report=json.loads(self.request('/api/admin/analytics?days=1',admin=True)[1])
+            self.assertEqual((report['country_table']['loaded'],report['country_table']['edition']),(True,'2026-12'))
+
+    def test_analytics_admin_page_is_translated(self):
+        status,body=self.request('/analytics-admin.html');body=body.decode()
+        self.assertEqual(status,200)
+        order=[body.index(s) for s in ('analytics-admin.js','i18n-messages.js','support-messages.js','i18n.js')]
+        self.assertEqual(order,sorted(order))
+        static=Path(__file__).resolve().parents[1]/'app'/'static'
+        messages={}
+        for name in ('i18n-messages.js','support-messages.js'):
+            source=(static/name).read_text(encoding='utf-8')
+            messages.update(json.loads(source.split('const HF_MESSAGES=',1)[1].strip().removesuffix(';')) if name=='i18n-messages.js' else
+                            json.loads('{'+source.split('const messages={',1)[1].split('\n };',1)[0]+'}'))
+        script=(static/'analytics-admin.js').read_text(encoding='utf-8')
+        words=[w for w in re.findall(r"'([^'\n]*[ぁ-んァ-ヶ一-龯][^'\n]*)'",script) if w!='日本語']
+        self.assertGreater(len(words),20)
+        for word in words:self.assertIn(word,messages)
+        self.assertIn('集計期間：{start}〜{end}（日本時間）。集計は{days}日間保存します（環境変数 CHUCK_ANALYTICS_RETENTION_DAYS）。',messages)
+        self.assertEqual(set(self.public.COST),set(re.findall(r"'(/api/[a-z-]+)':",script.split('API=',1)[1].split('};',1)[0])))
+
     def test_old_results_are_pruned(self):
         with self.server.connection() as c:
             c.execute('INSERT INTO predictions VALUES (?,?,?,?)',('old'.ljust(32,'0'),'2000-01-01T00:00:00+00:00','point','{}'))

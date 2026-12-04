@@ -13,6 +13,8 @@ cleanly. This module only wraps it:
   admin site (RateSettings).
 * GitHub Sponsors reports sponsorships to a webhook kept in a ledger
   (donations.py); sponsors may send antenna catalogs, reviewed on the admin site.
+* Page views, calculations and UI languages are counted per day without cookies
+  or stored addresses (analytics.py) and shown on the admin site.
 """
 import base64
 from collections import deque
@@ -27,7 +29,10 @@ import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
+import analytics
 import donations
+import geoip
+import public_data
 import server
 
 ADMIN_HEADER='X-Chuck-Admin'
@@ -37,6 +42,7 @@ COST={'/api/predict':1,'/api/coverage':5,'/api/coverage-matrix':20,'/api/diversi
 ADMIN_GET=('/api/ai-settings','/api/antenna-imports','/api/positions','/api/watches')
 ADMIN_POST=('/api/ai-settings','/api/position-stations','/api/presets','/api/antenna-imports','/api/antenna-patterns','/api/watches')
 WEBHOOK='/api/sponsors/webhook'
+BEACONS={'/api/analytics/language':('lang','language',analytics.LANGUAGES),'/api/analytics/feature':('feature','feature',analytics.FEATURES)}
 
 
 def admin_secret():
@@ -88,6 +94,8 @@ class RateLimiter:
 
 LIMITER=RateLimiter(int_env('CHUCK_RATE_BUDGET',60),int_env('CHUCK_RATE_WINDOW_SECONDS',3600))
 UPLOAD_LIMITER=RateLimiter(10,3600)
+# One app load reports its language and each tab opened once; the limit keeps the counts hard to inflate.
+BEACON_LIMITER=RateLimiter(300,3600)
 RATE_DEFAULTS=dict(budget=LIMITER.budget,window_seconds=LIMITER.window,cost=dict(COST))
 MAX_BUDGET=100000
 WINDOW_RANGE=(60,7*86400)
@@ -200,6 +208,27 @@ server.save=save
 DONATIONS=donations.DonationStore(server.connection)
 PUBLIC_POSITIONS=PublicPositions(lambda:server.POSITIONS.snapshot())
 RATE_SETTINGS=RateSettings(server.connection)
+COUNTRIES=geoip.Countries()
+COUNTRY_TABLE={}
+ANALYTICS=analytics.Analytics(server.connection,int_env('CHUCK_ANALYTICS_RETENTION_DAYS',400),country=COUNTRIES.lookup)
+
+
+def load_countries():
+    """Take the IP-to-country table from the public-data container when its edition changed."""
+    try:
+        raw,edition,fetched_at=public_data.country_table()
+        if edition!=COUNTRY_TABLE.get('edition'):
+            COUNTRIES.load(raw);COUNTRY_TABLE.update(edition=edition,fetched_at=fetched_at)
+        COUNTRY_TABLE['error']=None
+    except Exception as e:
+        COUNTRY_TABLE['error']=str(e) if isinstance(e,public_data.PublicDataError) else '国別の表を読み込めませんでした'
+        print('geoip:',type(e).__name__,e,flush=True)
+
+
+def country_loop():
+    while True:
+        load_countries()
+        time.sleep(6*3600 if COUNTRIES.loaded else 600)
 
 
 def webhook_secret():
@@ -245,6 +274,25 @@ class PublicHandler(server.Handler):
         forwarded=self.headers.get('X-Forwarded-For','').split(',')[0].strip()
         return forwarded or self.client_address[0]
 
+    def user_agent(self):
+        return self.headers.get('User-Agent','')[:512]
+
+    def count_page(self,path):
+        ANALYTICS.page(path,self.client(),self.user_agent())
+
+    def beacon(self,path):
+        # Sent by public.js: the UI language once per app load, and each tab the first time it is opened.
+        # Visitors only, from the site itself, and only known values.
+        kind,field,allowed=BEACONS[path]
+        if self.is_admin():return self.send(204,b'')
+        if not self.same_origin():return self.json(403,{'error':'同一オリジンの画面から送ってください'})
+        body=self.read_body(256)
+        try:value=json.loads(body or b'').get(field)
+        except (ValueError,UnicodeError,AttributeError):value=None
+        if value not in allowed:return self.json(400,{'error':'送信内容が不正です'})
+        if not BEACON_LIMITER.take(self.client(),1):ANALYTICS.add(kind,value,user_agent=self.user_agent())
+        return self.send(204,b'')
+
     def denied(self):
         return self.json(403,{'error':'公開版では管理者だけが使用できる機能です'})
 
@@ -258,8 +306,11 @@ class PublicHandler(server.Handler):
         if path.startswith('/api/support/'):return self.support_get(path)
         if path.startswith('/api/admin/'):return self.admin_get(path) if admin else self.denied()
         # Admins get public.js too: it adds the links to the admin pages and otherwise leaves them alone.
-        if path in ('/','/index.html'):return self.index()
+        if path in ('/','/index.html'):
+            if not admin:self.count_page(path)
+            return self.index()
         if admin:return super().do_GET()
+        if path in analytics.PAGES:self.count_page(path)
         if any(path==p or path.startswith(p+'/') for p in ADMIN_GET):return self.denied()
         if path=='/api/history':return self.json(200,[])
         if path=='/api/public-positions':
@@ -300,6 +351,10 @@ class PublicHandler(server.Handler):
         if path=='/api/admin/donations':
             return self.json(200,dict(DONATIONS.ledger(),fixed_cost_usd=int_env('CHUCK_MONTHLY_COST_USD',0),running_costs=DONATIONS.running_costs(),goal_usd=monthly_goal()))
         if path=='/api/admin/rate-limit':return self.json(200,dict(RATE_SETTINGS.current(),defaults=RATE_DEFAULTS))
+        if path=='/api/admin/analytics':
+            try:days=int(parse_qs(urlparse(self.path).query).get('days',['30'])[0])
+            except ValueError:return self.json(400,{'error':'期間は日数で指定してください'})
+            return self.json(200,dict(ANALYTICS.report(days),country_table=dict(COUNTRY_TABLE,loaded=COUNTRIES.loaded)))
         if path=='/api/admin/catalog-requests':return self.json(200,DONATIONS.catalogs())
         match=re.fullmatch(r'/api/admin/catalog-requests/([0-9a-f]{32})/file',path)
         row=DONATIONS.catalog_file(match.group(1)) if match else None
@@ -356,6 +411,7 @@ class PublicHandler(server.Handler):
         path=urlparse(self.path).path
         if path==WEBHOOK:return self.sponsors_webhook()
         if path=='/api/support/catalog':return self.send_catalog()
+        if path in BEACONS:return self.beacon(path)
         if path.startswith('/api/admin/'):return self.admin_post(path) if self.is_admin() else self.denied()
         if self.is_admin():return super().do_POST()
         if any(path==p or path.startswith(p+'/') for p in ADMIN_POST):return self.denied()
@@ -370,6 +426,7 @@ class PublicHandler(server.Handler):
             if refs and not only_published(refs,published_refs(server.PRESETS.snapshot())):
                 return self.json(400,{'error':'公開版では管理者が公開した移動局だけを使用できます'})
             retry=LIMITER.take(self.client(),COST[path])
+            ANALYTICS.add('limited' if retry else 'api',path,user_agent=self.user_agent())
             if retry:
                 return self.json(429,{'error':f'計算回数の上限に達しました。約{(retry+59)//60}分後に再実行してください。'})
             self.rfile=io.BytesIO(body)
@@ -380,6 +437,7 @@ if __name__=='__main__':
     server.connection().close()
     RATE_SETTINGS.apply()
     server.start_watcher()
+    threading.Thread(target=country_loop,daemon=True).start()
     if not admin_secret():print('CHUCK_ADMIN_SECRET is unset or shorter than 32 characters: admin functions are disabled',flush=True)
     print('CHUCK public mode: http://localhost:18082',flush=True)
     ThreadingHTTPServer(('0.0.0.0',8000),PublicHandler).serve_forever()

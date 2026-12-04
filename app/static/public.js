@@ -173,9 +173,17 @@ Promise.all([PUBLIC_CONFIG,domReady]).then(([cfg])=>{
   const link=(href,text)=>nav.append(Object.assign(document.createElement('a'),{href,textContent:text,style:'color:var(--accent)'}));
   link('/limits-admin.html','計算回数の上限');
   if(cfg.donations)link('/support-admin.html','寄付と資料の管理');
+  link('/analytics-admin.html','アクセス解析');
   const language=document.querySelector('header .language-control');if(language){language.before(nav);language.style.marginLeft='16px';}
  }
  if(!cfg.public||cfg.admin)return;
+ // Access analytics: the UI language and the tabs opened in this app load, nothing else (no cookie, no ID).
+ const beacon=(path,body)=>fetch('/api/analytics/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true}).catch(()=>{});
+ beacon('language',{language:window.HF_I18N?.language||'ja'});
+ // Each tab (feature) is counted the first time it is opened in this app load, the starting tab included.
+ const openedTabs=new Set(),openedTab=id=>{if(id&&!openedTabs.has(id)){openedTabs.add(id);beacon('feature',{feature:id});}};
+ openedTab(document.querySelector('[data-tab].active')?.dataset.tab);
+ document.addEventListener('click',e=>openedTab(e.target.closest?.('[data-tab]')?.dataset.tab),true);
  const hide=el=>{if(el){el.hidden=true;el.style.display='none';}};
  hide(document.querySelector('[data-tab="positions"]'));hide(document.getElementById('positions'));
  hide(document.getElementById('ai-settings-panel'));hide(document.getElementById('antenna-import-panel'));
