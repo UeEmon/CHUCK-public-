@@ -220,6 +220,8 @@ class PublicModeTests(unittest.TestCase):
         self.assertEqual(self.browser('/api/analytics/language',dict(language='fr'),admin=True)[0],204)
         self.assertEqual(self.browser('/api/analytics/feature',dict(feature='mesh'))[0],204)
         self.assertEqual(self.browser('/api/analytics/feature',dict(feature='positions'))[0],400)
+        self.assertEqual(self.browser('/api/analytics/language-switch',dict(switch='ja>de'))[0],204)
+        for bad in ('ja>ja','ja>xx','ja'):self.assertEqual(self.browser('/api/analytics/language-switch',dict(switch=bad))[0],400,bad)
         previous=self.public.LIMITER;self.public.LIMITER=self.public.RateLimiter(0,60)
         try:self.assertEqual(self.browser('/api/predict',dict(tx_lat=35.3,tx_lon=139.67,rx_lat=13.45,rx_lon=144.75))[0],429)
         finally:self.public.LIMITER=previous
@@ -229,6 +231,7 @@ class PublicModeTests(unittest.TestCase):
         self.assertGreaterEqual(after['summary']['visitors'],1)
         self.assertEqual(after['languages'].get('fr',0)-before['languages'].get('fr',0),1)
         self.assertEqual(after['features'].get('mesh',0)-before['features'].get('mesh',0),1)
+        self.assertEqual(after['switches'].get('ja>de',0)-before['switches'].get('ja>de',0),1)
         self.assertIn('loaded',after['country_table'])
         self.assertGreaterEqual(sum(after['countries'].values()),1)
         self.assertEqual(after['limited'].get('/api/predict',0)-before['limited'].get('/api/predict',0),1)

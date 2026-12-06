@@ -19,8 +19,10 @@
  function table(target,headers,rows){
   if(!rows.length)return target.replaceChildren(el('p',{className:'muted',textContent:'まだありません'}));
   const t=document.createElement('table'),head=t.insertRow();
-  headers.forEach((h,i)=>{const th=el('th',{textContent:h});th.style.textAlign=i?'right':'left';head.append(th);});
-  for(const r of rows){const tr=t.insertRow();r.forEach((v,i)=>{const td=tr.insertCell();td.style.textAlign=i?'right':'left';if(!i&&r.native)td.dataset.userContent='';td.textContent=typeof v==='number'?num(v):v;});}
+  // Names (the leading columns, native names included) on the left, counts on the right.
+  const names=Math.max(1,rows[0].native===true?1:rows[0].native||1),align=i=>i<names?'left':'right';
+  headers.forEach((h,i)=>{const th=el('th',{textContent:h});th.style.textAlign=align(i);head.append(th);});
+  for(const r of rows){const tr=t.insertRow();r.forEach((v,i)=>{const td=tr.insertCell();td.style.textAlign=align(i);if(i<(r.native===true?1:r.native||0))td.dataset.userContent='';td.textContent=typeof v==='number'?num(v):v;});}
   target.replaceChildren(t);
  }
  function share(entries,total){return entries.map(([k,n])=>[k,n,total?`${(100*n/total).toFixed(1)}%`:'—']);}
@@ -77,6 +79,14 @@
    share(Object.entries(r.pages).sort((a,b)=>b[1]-a[1]),r.summary.page_views).map(([k,n,p])=>[PAGES[k]||k,n,p]));
   const languages=Object.entries(r.languages).sort((a,b)=>b[1]-a[1]),total=languages.reduce((s,[,n])=>s+n,0);
   table(document.getElementById('analytics-languages'),['表示言語','回数','割合'],share(languages,total).map(([k,n,p])=>Object.assign([LANGUAGES[k]||k,n,p],{native:true})));
+  const switches=Object.entries(r.switches||{}).sort((a,b)=>b[1]-a[1]),switched=switches.reduce((s,[,n])=>s+n,0),name=k=>LANGUAGES[k]||k;
+  table(document.getElementById('analytics-switches'),['切り替え前','切り替え後','回数','割合'],
+   share(switches,switched).map(([k,n,p])=>{const [from,to]=k.split('>');return Object.assign([name(from),name(to),n,p],{native:2});}));
+  // The languages visitors switched to, whatever they came from.
+  const targets={};for(const [k,n]of switches){const to=k.split('>')[1];targets[to]=(targets[to]||0)+n;}
+  const targetRows=Object.entries(targets).sort((a,b)=>b[1]-a[1]);
+  if(targetRows.length)table(document.getElementById('analytics-switch-targets'),['切り替え後の言語','回数','割合'],share(targetRows,switched).map(([k,n,p])=>Object.assign([name(k),n,p],{native:true})));
+  else document.getElementById('analytics-switch-targets').replaceChildren();
   document.getElementById('analytics-retention').textContent=`集計期間：${r.start}〜${r.end}（日本時間）。集計は${r.retention_days}日間保存します（環境変数 CHUCK_ANALYTICS_RETENTION_DAYS）。`;
  }
  async function load(){

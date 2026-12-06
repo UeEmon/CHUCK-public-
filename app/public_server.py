@@ -42,7 +42,8 @@ COST={'/api/predict':1,'/api/coverage':5,'/api/coverage-matrix':20,'/api/diversi
 ADMIN_GET=('/api/ai-settings','/api/antenna-imports','/api/positions','/api/watches')
 ADMIN_POST=('/api/ai-settings','/api/position-stations','/api/presets','/api/antenna-imports','/api/antenna-patterns','/api/watches')
 WEBHOOK='/api/sponsors/webhook'
-BEACONS={'/api/analytics/language':('lang','language',analytics.LANGUAGES),'/api/analytics/feature':('feature','feature',analytics.FEATURES)}
+BEACONS={'/api/analytics/language':('lang','language',analytics.LANGUAGES),'/api/analytics/feature':('feature','feature',analytics.FEATURES),
+         '/api/analytics/language-switch':('switch','switch',analytics.SWITCHES)}
 
 
 def admin_secret():
@@ -281,7 +282,7 @@ class PublicHandler(server.Handler):
         ANALYTICS.page(path,self.client(),self.user_agent())
 
     def beacon(self,path):
-        # Sent by public.js: the UI language once per app load, and each tab the first time it is opened.
+        # Sent by public.js: the UI language once per app load, each change of it, and each tab the first time it is opened.
         # Visitors only, from the site itself, and only known values.
         kind,field,allowed=BEACONS[path]
         if self.is_admin():return self.send(204,b'')

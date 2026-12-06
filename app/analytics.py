@@ -4,7 +4,8 @@ Nothing leaves the server and no cookie is set. Only daily counts are kept:
 
 * page views of the public HTML pages, calculations run (and refused by the
   limit) per API, and app loads per UI language;
-* tabs (features) opened, once per tab and app load;
+* tabs (features) opened, once per tab and app load, and changes of display
+  language (from which language to which);
 * visitors per country: the country code of a new visitor of the day, looked
   up in memory (geoip.py); the address itself is not kept;
 * unique visitors per day, counted by a hash of the client address and
@@ -28,7 +29,9 @@ LANGUAGES=('ja','en','fr','es','it','pt','de','ko')
 # The app's tabs (index.html data-tab) that visitors can open.
 FEATURES=('prediction','coverage','propagation-chart','diversity','mesh','annual','power','sites','conditions-tab',
           'space-weather-view','location-presets','antenna-presets','history')
-KINDS=('page','api','limited','lang','bot','country','feature')
+# A change of display language in the app, as 'from>to'.
+SWITCHES=tuple(f'{a}>{b}' for a in LANGUAGES for b in LANGUAGES if a!=b)
+KINDS=('page','api','limited','lang','bot','country','feature','switch')
 BOTS=re.compile(r'bot|crawl|spider|slurp|curl|wget|python-|httpclient|go-http|java/|headless|scrapy|monitor|uptime|preview',re.I)
 MAX_DAYS=400
 
@@ -74,7 +77,7 @@ class Analytics:
         try:
             day=self.today()
             # Calculations count whoever runs them; page views and languages leave out bots.
-            if kind in ('page','lang','feature') and is_bot(user_agent):kind,key='bot',kind
+            if kind in ('page','lang','feature','switch') and is_bot(user_agent):kind,key='bot',kind
             with self.connection() as c,c:
                 c.execute('INSERT INTO analytics_counts VALUES (?,?,?,1) ON CONFLICT (day,kind,key) DO UPDATE SET count=count+1',(day,kind,key))
             if visit and kind!='bot':
@@ -107,4 +110,4 @@ class Analytics:
         rows=[dict(day=d,**v) for d,v in daily.items()]
         summary={k:sum(r[k] for r in rows) for k in ('page_views','visitors','api_calls','api_limited','bots')}
         return dict(start=start,end=end.date().isoformat(),days=rows,summary=summary,pages=totals['page'],api=totals['api'],
-                    limited=totals['limited'],languages=totals['lang'],countries=totals['country'],features=totals['feature'],retention_days=self.retention,timezone='Asia/Tokyo')
+                    limited=totals['limited'],languages=totals['lang'],countries=totals['country'],features=totals['feature'],switches=totals['switch'],retention_days=self.retention,timezone='Asia/Tokyo')

@@ -177,9 +177,12 @@ Promise.all([PUBLIC_CONFIG,domReady]).then(([cfg])=>{
   const language=document.querySelector('header .language-control');if(language){language.before(nav);language.style.marginLeft='16px';}
  }
  if(!cfg.public||cfg.admin)return;
- // Access analytics: the UI language and the tabs opened in this app load, nothing else (no cookie, no ID).
+ // Access analytics: the UI language, its changes and the tabs opened in this app load, nothing else (no cookie, no ID).
  const beacon=(path,body)=>fetch('/api/analytics/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true}).catch(()=>{});
- beacon('language',{language:window.HF_I18N?.language||'ja'});
+ let shownLanguage=window.HF_I18N?.language||'ja';
+ beacon('language',{language:shownLanguage});
+ // A change of display language is counted as from>to, so the admin page shows which language visitors chose.
+ window.addEventListener('hf-language-change',e=>{const next=e.detail?.language;if(next&&next!==shownLanguage){beacon('language-switch',{switch:shownLanguage+'>'+next});shownLanguage=next;}});
  // Each tab (feature) is counted the first time it is opened in this app load, the starting tab included.
  const openedTabs=new Set(),openedTab=id=>{if(id&&!openedTabs.has(id)){openedTabs.add(id);beacon('feature',{feature:id});}};
  openedTab(document.querySelector('[data-tab].active')?.dataset.tab);

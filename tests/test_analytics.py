@@ -73,6 +73,11 @@ class AnalyticsTests(unittest.TestCase):
         self.store.add('feature','mesh',user_agent='curl/8')
         self.assertEqual(self.store.report(1)['features'],{'coverage':2})
 
+    def test_language_switches(self):
+        for value in ('ja>en','ja>en','en>ko'):self.store.add('switch',value,user_agent=BROWSER)
+        self.assertEqual(self.store.report(1)['switches'],{'ja>en':2,'en>ko':1})
+        self.assertIn('ja>en',analytics.SWITCHES);self.assertNotIn('ja>ja',analytics.SWITCHES)
+
     def test_errors_never_reach_the_request(self):
         broken=analytics.Analytics(lambda:sqlite3.connect('/nonexistent/dir/x.sqlite3'))
         broken.page('/','192.0.2.1',BROWSER)
