@@ -1,4 +1,5 @@
-"""The operation manual offered by the download button is shipped with the app in every screen language."""
+"""The operation manual offered by the download button is shipped with the app in every screen language,
+and the brochure in Japanese and English."""
 from html.parser import HTMLParser
 from pathlib import Path
 import json
@@ -13,10 +14,11 @@ READMES = {'README.md':'ja','README.en.md':'en','README.fr.md':'fr','README.es.m
 
 
 class Links(HTMLParser):
-    def __init__(self):super().__init__();self.links={}
+    def __init__(self):super().__init__();self.links={};self.brochure=None
     def handle_starttag(self,tag,attrs):
         attrs=dict(attrs)
         if tag=='a' and attrs.get('id','').startswith('manual-'):self.links[attrs['id']]=attrs
+        if tag=='a' and attrs.get('id')=='brochure-pdf':self.brochure=attrs
 
 
 class ManualTests(unittest.TestCase):
@@ -39,6 +41,17 @@ class ManualTests(unittest.TestCase):
         self.assertIn('hf-language-change',script)
         index=(STATIC/'index.html').read_text()
         self.assertLess(index.index('i18n.js'),index.index('manual-download.js'))
+
+    def test_brochure_button_offers_japanese_and_english(self):
+        parser=Links();parser.feed((STATIC/'index.html').read_text())
+        attrs=parser.brochure
+        self.assertEqual(attrs['href'],'brochure/CHUCK_Brochure_ja.pdf')
+        self.assertEqual(attrs['download'],'CHUCK_Brochure_ja.pdf')
+        for language in ('ja','en'):
+            path=STATIC/f'brochure/CHUCK_Brochure_{language}.pdf'
+            self.assertTrue(path.read_bytes().startswith(b'%PDF-'),path.name)
+        script=(STATIC/'manual-download.js').read_text()
+        self.assertIn("CHUCK_Brochure_${language==='ja'?'ja':'en'}.pdf",script)
 
     def test_translations_cover_the_same_sentences(self):
         tables={language:json.loads((ROOT/f'docs/manual/i18n/{language}.json').read_text()) for language in LANGUAGES[1:]}

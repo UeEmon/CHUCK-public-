@@ -21,6 +21,8 @@ Web操作画面47枚を収録した操作要領（第5版）です。起動、�
 
 対象は2026年10月31日の画面です。更新後の変更点は、このREADMEと各詳細文書も確認してください。画面図は `docs/manual/capture_screens.cjs`、本文は `docs/manual/build_manual.py`（訳文は `docs/manual/i18n/`）で再生成できます。
 
+紹介パンフレット（A4・4ページ、[日本語PDF](app/static/brochure/CHUCK_Brochure_ja.pdf)／[English](app/static/brochure/CHUCK_Brochure_en.pdf)）は、画面上部の「パンフレット（PDF）」からもダウンロードできます。作り直す手順は[docs/brochure/README.md](docs/brochure/README.md)にあります。
+
 ## 起動
 
 Docker Desktop（Windows/Mac）またはDocker Engine＋Compose v2（Linux）を準備します。

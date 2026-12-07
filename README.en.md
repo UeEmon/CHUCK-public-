@@ -14,6 +14,8 @@ This localized guide covers setup, operation and essential limitations. The [Jap
 
 Operation manual (5th edition) with 47 web-interface screenshots, covering predictions, the path map, reports, mesh, 12-month, power and site tools, coverage, space weather now & forecast, gateway management and AI/OCR setup. There is one PDF for each of the 8 screen languages, illustrated with the screen in that language: [English PDF](app/static/manual/CHUCK_Operation_Manual_en.pdf). “Manual (PDF)” at the top of the app downloads the edition for the language currently shown. All languages: [日本語](app/static/manual/CHUCK_Operation_Manual_ja.pdf) / [English](app/static/manual/CHUCK_Operation_Manual_en.pdf) / [Français](app/static/manual/CHUCK_Operation_Manual_fr.pdf) / [Español](app/static/manual/CHUCK_Operation_Manual_es.pdf) / [Italiano](app/static/manual/CHUCK_Operation_Manual_it.pdf) / [Português](app/static/manual/CHUCK_Operation_Manual_pt.pdf) / [Deutsch](app/static/manual/CHUCK_Operation_Manual_de.pdf) / [한국어](app/static/manual/CHUCK_Operation_Manual_ko.pdf). Screens as of 2026-10-31; consult current documentation for subsequent changes.
 
+A 4-page A4 brochure is available in [English](app/static/brochure/CHUCK_Brochure_en.pdf) and [Japanese](app/static/brochure/CHUCK_Brochure_ja.pdf); “Brochure (PDF)” at the top of the app downloads it.
+
 ## Quick start
 
 Install Docker Desktop (Windows/macOS) or Docker Engine with Compose v2 (Linux), then run:

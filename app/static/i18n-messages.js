@@ -8308,6 +8308,24 @@ const HF_MESSAGES={
     "Das bebilderte japanische Bedienhandbuch (2. Auflage) entspricht jetzt den aktuellen Bildschirmen und beschreibt die neuen Funktionen. Herunterladen über „Handbuch (Japanisch, PDF)“ oder „Word“ oben auf der Seite.",
     "화면 그림이 들어간 일본어 조작 요령(제2판)을 현재 화면에 맞게 갱신하고 새 기능의 장을 추가했습니다. 페이지 위쪽의 「조작 요령(일본어, PDF)」「Word」에서 다운로드할 수 있습니다."
   ],
+  "パンフレット（PDF）": [
+    "Brochure (PDF)",
+    "Brochure (PDF)",
+    "Folleto (PDF)",
+    "Brochure (PDF)",
+    "Folheto (PDF)",
+    "Broschüre (PDF)",
+    "브로슈어(PDF)"
+  ],
+  "CHUCKの紹介パンフレット（PDF）をダウンロード。日本語の画面では日本語版、それ以外では英語版": [
+    "Download the CHUCK brochure (PDF). Japanese edition on the Japanese screen, English edition otherwise",
+    "Télécharger la brochure CHUCK (PDF). Édition japonaise sur l’écran japonais, édition anglaise sinon",
+    "Descargar el folleto de CHUCK (PDF). Edición japonesa en la pantalla en japonés; en los demás idiomas, edición inglesa",
+    "Scarica la brochure di CHUCK (PDF). Edizione giapponese nella schermata giapponese, altrimenti edizione inglese",
+    "Baixar o folheto do CHUCK (PDF). Edição japonesa na tela em japonês; nos demais idiomas, edição inglesa",
+    "CHUCK-Broschüre (PDF) herunterladen. Auf dem japanischen Bildschirm die japanische, sonst die englische Ausgabe",
+    "CHUCK 소개 브로슈어(PDF) 다운로드. 일본어 화면에서는 일본어판, 그 밖에는 영어판"
+  ],
   "操作要領（PDF）": [
     "Manual (PDF)",
     "Manuel (PDF)",
