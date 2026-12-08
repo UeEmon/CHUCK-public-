@@ -16,6 +16,7 @@
 | `app/static/support-admin.html`・`support-admin.js` | 管理サイトの寄付・資料の管理画面 |
 | `app/static/limits-admin.html`・`limits-admin.js` | 管理サイトの計算回数の上限の設定画面 |
 | `app/analytics.py`・`app/static/analytics-admin.html`・`analytics-admin.js` | アクセス解析の集計と、管理サイトの表示画面 |
+| `app/feedback.py`・`app/static/feedback.html`・`feedback.js` | 不具合の報告・機能の要望の受付と、GitHub Issues への登録 |
 | `app/static/public-messages.js` | 公開版で追加した文言の翻訳（本家と同じ8言語） |
 | `tests/test_public.py`・`tests/test_donations.py` | 公開版の試験 |
 
@@ -55,6 +56,33 @@
 | `CHUCK_MONTHLY_COST_USD` | 運営費の固定分（米ドル）。サーバーが `/api/admin/running-cost` で送る請求額を足したものが寄付メーターの目安。合計0で非表示 |
 
 寄付者は受付ページで GitHub のユーザー名を入力し、希望すれば資料（PDF・PNG・JPEG・WebP、8MBまで、1ユーザー名5件まで）を送れます。送信には「登録が確約されないことを了承」のチェックが必須です。非公開のスポンサーを第三者に知られないよう、受付ページはスポンサーかどうかに関わらず同じ応答を返し、照合結果は管理画面だけに表示します。管理者は管理サイトの `/support-admin.html` でスポンサーと資料を確認し、登録したプリセットIDと状態（未処理・登録済み・見送り）を記録します。支援者一覧には GitHub で公開を選んだスポンサーだけを載せ、管理画面から非表示にできます。
+
+## 不具合の報告・機能の要望（GitHub Issues 連携）
+
+公開サイトの上部に「不具合・要望を送る」ボタンを出し、受付ページ `/feedback.html` で送られた内容をサーバーが GitHub Issues に登録します。利用者に GitHub のアカウントは不要です。GitHub のトークンはサーバーの環境変数にだけ置き、ブラウザには渡しません。2つの変数がそろうまでボタンは表示されず、受付も止まっています。
+
+| 変数 | 内容 |
+|---|---|
+| `CHUCK_FEEDBACK_REPO` | 登録先のリポジトリ（`owner/name`）。例：`UeEmon/CHUCK-public-dev`。送信内容は利用者が書いたまま載るので、**非公開のリポジトリ**を推奨 |
+| `CHUCK_FEEDBACK_GITHUB_TOKEN` | 上のリポジトリだけに **Issues: Read and write** を許した fine-grained personal access token |
+| `CHUCK_FEEDBACK_DAILY_MAX` | サイト全体で1日に登録する件数の上限（既定30） |
+
+トークンの作り方：GitHub の Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token。Repository access で登録先のリポジトリだけを選び、Permissions の Issues を Read and write にします（Metadata: Read は自動で付きます）。有効期限が切れると「GitHubに送れませんでした」と表示されるので、期限前に作り直して `.env` の値を差し替え、コンテナを再起動します。
+
+登録される Issue：
+
+- ラベルは種類に応じて `bug` または `enhancement` と、フォーム経由を示す `from-app`。ラベルを付けられないときはラベルなしで登録します
+- 本文は内容・再現手順・期待する動作（要望では理由・使う場面）・表示言語・開いていたタブ。利用者が選んだ場合だけブラウザの User-Agent を添えます
+- `@ユーザー名` は通知が飛ばないよう無効化します。送信者の IP アドレスなどは記録しません。返信は利用者に届きません
+
+スパム対策：
+
+- 受付ページを開くたびにサーバーが署名付きの受付票を発行し、開いてから4秒未満または6時間超の送信は受け付けません
+- 人には見えない入力欄（ハニーポット）が埋まっていたら、成功と同じ応答を返して登録しません
+- 1つの接続元から1時間に3件まで、サイト全体で1日 `CHUCK_FEEDBACK_DAILY_MAX` 件まで、URL は3件まで、24時間以内の同じ件名・内容は1件だけ
+- 同一オリジンの画面からの送信だけを受け付けます
+
+リポジトリには GitHub から直接書く人向けの Issue テンプレート（`.github/ISSUE_TEMPLATE/`）も置いています。
 
 ## 管理者の判定
 

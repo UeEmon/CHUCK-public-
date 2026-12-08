@@ -24,7 +24,7 @@ import secrets
 import threading
 
 JST=timezone(timedelta(hours=9))
-PAGES=('/','/catalog.html','/data-licenses.html')
+PAGES=('/','/catalog.html','/data-licenses.html','/feedback.html')
 LANGUAGES=('ja','en','fr','es','it','pt','de','ko')
 # The app's tabs (index.html data-tab) that visitors can open.
 FEATURES=('prediction','coverage','propagation-chart','diversity','mesh','annual','power','sites','conditions-tab',

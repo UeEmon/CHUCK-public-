@@ -1,0 +1,23 @@
+name: 機能の要望 / Feature request
+description: 新しい機能や改善の提案 / A new feature or an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        CHUCKの画面右上の「不具合・要望を送る」からも、GitHubのアカウントなしで送れます。
+        You can also use "Report a bug / request" in the app, without a GitHub account.
+  - type: textarea
+    id: description
+    attributes:
+      label: 要望の内容 / What you would like
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: あると助かる理由・使う場面 / Why it would help, when you would use it
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 今の回避策（あれば） / Current workaround, if any

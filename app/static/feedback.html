@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>不具合の報告・機能の要望 — CHUCK</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div class="brand">CHUCK</div><select id="language" aria-label="Language" style="width:auto;margin-left:auto"><option value="ja">日本語</option><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="it">Italiano</option><option value="pt">Português</option><option value="de">Deutsch</option><option value="ko">한국어</option></select></header>
+<div class="workspace" style="max-width:720px;margin:auto">
+<div class="panel">
+<h1>不具合の報告・機能の要望</h1>
+<p class="hint">いただいた内容は開発者のGitHubの課題管理（Issues）に登録し、確認します。GitHubのアカウントは不要です。個別の返信はできません。</p>
+<p class="hint">名前・メールアドレス・位置など個人を特定できる情報は書かないでください。</p>
+<p id="feedback-closed" class="hint" hidden>フォームからの送信は現在受け付けていません</p>
+<form id="feedback-form" hidden>
+<fieldset><legend>送信の種類</legend>
+<label class="ocr-check"><input type="radio" name="kind" value="bug" required checked> 不具合の報告（動かない・表示がおかしい・計算結果が変）</label>
+<label class="ocr-check"><input type="radio" name="kind" value="enhancement" required> 機能の要望・改善の提案</label>
+</fieldset>
+<label>件名（5〜120文字）<input name="title" required minlength="5" maxlength="120" data-user-content></label>
+<label>内容（10〜5000文字）<textarea name="description" required minlength="10" maxlength="5000" rows="6" data-user-content></textarea></label>
+<label data-kind="bug">再現する手順（任意。どの画面で何をしたか）<textarea name="steps" maxlength="2000" rows="4" data-user-content></textarea></label>
+<label><span data-kind="bug">本来どうなるべきか（任意）</span><span data-kind="enhancement" hidden>あると助かる理由・使う場面（任意）</span><textarea name="expected" maxlength="2000" rows="3" data-user-content></textarea></label>
+<label class="ocr-check"><input name="include_browser" type="checkbox" checked> ブラウザの種類とバージョンを添える（不具合の調査に役立ちます）</label>
+<label class="feedback-trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+<button class="primary" type="submit">この内容で送信</button>
+</form>
+<p id="status" class="muted" role="status"></p>
+<p class="exports"><a href="/">CHUCKに戻る</a></p>
+</div>
+</div>
+<script src="feedback.js"></script><script src="i18n-messages.js"></script><script src="public-messages.js"></script><script src="i18n.js"></script>
+</body></html>

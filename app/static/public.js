@@ -176,6 +176,15 @@ Promise.all([PUBLIC_CONFIG,domReady]).then(([cfg])=>{
   link('/analytics-admin.html','アクセス解析');
   const language=document.querySelector('header .language-control');if(language){language.before(nav);language.style.marginLeft='16px';}
  }
+ if(cfg.public&&cfg.feedback){
+  // Bug reports and feature requests become GitHub Issues; the page is told which tab the visitor was on.
+  const actions=document.querySelector('.topline-actions');
+  if(actions){
+   const a=Object.assign(document.createElement('a'),{id:'feedback-link',className:'button-link',href:'/feedback.html',textContent:'不具合・要望を送る',title:'不具合の報告や機能の要望を開発者に送ります（GitHubのアカウントは不要）'});
+   a.addEventListener('click',()=>{const tab=document.querySelector('[data-tab].active')?.dataset.tab;a.href='/feedback.html'+(tab?'?tab='+encodeURIComponent(tab):'');});
+   actions.prepend(a);
+  }
+ }
  if(!cfg.public||cfg.admin)return;
  // Access analytics: the UI language, its changes and the tabs opened in this app load, nothing else (no cookie, no ID).
  const beacon=(path,body)=>fetch('/api/analytics/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true}).catch(()=>{});

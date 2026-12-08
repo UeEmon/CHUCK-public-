@@ -15,6 +15,8 @@ cleanly. This module only wraps it:
   (donations.py); sponsors may send antenna catalogs, reviewed on the admin site.
 * Page views, calculations and UI languages are counted per day without cookies
   or stored addresses (analytics.py) and shown on the admin site.
+* Visitors can send bug reports and feature requests, filed as GitHub Issues
+  with a token only the server holds (feedback.py).
 """
 import base64
 from collections import deque
@@ -31,6 +33,7 @@ from urllib.parse import parse_qs, urlparse
 
 import analytics
 import donations
+import feedback
 import geoip
 import public_data
 import server
@@ -95,6 +98,8 @@ class RateLimiter:
 
 LIMITER=RateLimiter(int_env('CHUCK_RATE_BUDGET',60),int_env('CHUCK_RATE_WINDOW_SECONDS',3600))
 UPLOAD_LIMITER=RateLimiter(10,3600)
+# Bug reports and requests: a few per client and hour; feedback.py adds a daily cap for the whole site.
+FEEDBACK_LIMITER=RateLimiter(3,3600)
 # One app load reports its language and each tab opened once; the limit keeps the counts hard to inflate.
 BEACON_LIMITER=RateLimiter(300,3600)
 RATE_DEFAULTS=dict(budget=LIMITER.budget,window_seconds=LIMITER.window,cost=dict(COST))
@@ -209,6 +214,7 @@ server.save=save
 DONATIONS=donations.DonationStore(server.connection)
 PUBLIC_POSITIONS=PublicPositions(lambda:server.POSITIONS.snapshot())
 RATE_SETTINGS=RateSettings(server.connection)
+FEEDBACK=feedback.Feedback()
 COUNTRIES=geoip.Countries()
 COUNTRY_TABLE={}
 ANALYTICS=analytics.Analytics(server.connection,int_env('CHUCK_ANALYTICS_RETENTION_DAYS',400),country=COUNTRIES.lookup)
@@ -303,8 +309,12 @@ class PublicHandler(server.Handler):
         if path=='/api/public-config':
             return self.json(200,dict(public=True,admin=admin,rate_budget=LIMITER.budget,rate_window_seconds=LIMITER.window,
                                       retention_days=RETENTION_DAYS,cost=COST,
-                                      donation_url=link_env('CHUCK_DONATION_URL'),contact_url=catalog_url(),donations=bool(webhook_secret())))
+                                      donation_url=link_env('CHUCK_DONATION_URL'),contact_url=catalog_url(),donations=bool(webhook_secret()),
+                                      feedback=FEEDBACK.enabled()))
         if path.startswith('/api/support/'):return self.support_get(path)
+        if path=='/api/feedback/form':
+            # A fresh signed token per form load; the report must come back with it a few seconds later.
+            return self.json(200,dict(enabled=FEEDBACK.enabled(),token=FEEDBACK.form_token() if FEEDBACK.enabled() else None))
         if path.startswith('/api/admin/'):return self.admin_get(path) if admin else self.denied()
         # Admins get public.js too: it adds the links to the admin pages and otherwise leaves them alone.
         if path in ('/','/index.html'):
@@ -391,6 +401,18 @@ class PublicHandler(server.Handler):
         except (ValueError,UnicodeError,TypeError,base64.binascii.Error) as e:return self.json(400,{'error':str(e) or '送信内容が不正です'})
         return self.json(201,{'id':identifier})
 
+    def send_feedback(self):
+        if not self.same_origin():return self.json(403,{'error':'同一オリジンの画面から送ってください'})
+        if not FEEDBACK.enabled():return self.json(503,{'error':'フォームからの送信は現在受け付けていません'})
+        body=self.read_body(32768)
+        try:report=FEEDBACK.validate(json.loads(body or b''))
+        except (ValueError,UnicodeError) as e:return self.json(400,{'error':str(e) if isinstance(e,feedback.FeedbackError) else '送信内容が不正です'})
+        # Only well-formed reports count against the per-client limit.
+        if FEEDBACK_LIMITER.take(self.client(),1):return self.json(429,{'error':'送信回数の上限に達しました。時間をおいて送ってください'})
+        try:return self.json(201,FEEDBACK.file(report,self.user_agent()))
+        except feedback.FeedbackError as e:return self.json(400,{'error':str(e)})
+        except feedback.DeliveryError as e:return self.json(503,{'error':str(e)})
+
     def admin_post(self,path):
         if not self.same_origin():return self.json(403,{'error':'同一オリジンの画面から操作してください'})
         body=self.read_body(16384)
@@ -412,6 +434,7 @@ class PublicHandler(server.Handler):
         path=urlparse(self.path).path
         if path==WEBHOOK:return self.sponsors_webhook()
         if path=='/api/support/catalog':return self.send_catalog()
+        if path=='/api/feedback':return self.send_feedback()
         if path in BEACONS:return self.beacon(path)
         if path.startswith('/api/admin/'):return self.admin_post(path) if self.is_admin() else self.denied()
         if self.is_admin():return super().do_POST()

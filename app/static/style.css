@@ -103,3 +103,4 @@ main{display:block;max-width:1800px}
 .station-overlay h4{margin:0 0 4px}
 .station-key{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;vertical-align:middle}
 .station-summary td{text-align:right}
+#feedback-form input[type=radio]{width:auto;display:inline}#feedback-form fieldset{margin:0 0 12px}.feedback-trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}#feedback-form textarea{display:block;width:100%;background:#0a1521;color:var(--text);border:1px solid #304256;padding:9px 10px;border-radius:5px;font:inherit;font-size:13px;margin-top:4px;resize:vertical}

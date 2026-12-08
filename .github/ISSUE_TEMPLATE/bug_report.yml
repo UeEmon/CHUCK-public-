@@ -1,0 +1,39 @@
+name: 不具合の報告 / Bug report
+description: 動かない・表示がおかしい・計算結果が変など / Something does not work, looks wrong or calculates oddly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        CHUCKの画面右上の「不具合・要望を送る」からも、GitHubのアカウントなしで送れます。
+        You can also use "Report a bug / request" in the app, without a GitHub account.
+  - type: textarea
+    id: description
+    attributes:
+      label: 不具合の内容 / What happened
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現する手順 / Steps to reproduce
+      description: どの画面（タブ）で、何を入力・操作したか / Which tab, what you entered and clicked
+      placeholder: |
+        1. カバー範囲タブを開く
+        2. ...
+  - type: textarea
+    id: expected
+    attributes:
+      label: 本来どうなるべきか / Expected behaviour
+  - type: input
+    id: environment
+    attributes:
+      label: ブラウザ・OS / Browser and OS
+      placeholder: Chrome 140 / Windows 11
+  - type: dropdown
+    id: site
+    attributes:
+      label: 使っている版 / Where you use CHUCK
+      options:
+        - 公開サイト / Public site
+        - 自分で起動したCHUCK / Self-hosted
