@@ -2,8 +2,18 @@
 // Local translations only. Preserve source text across application DOM updates.
 (function(){
  const locales=['ja','en','fr','es','it','pt','de','ko'],textState=new WeakMap(),attributeState=new WeakMap();
- let locale='ja';
- try{const saved=localStorage.getItem('hf-language');if(locales.includes(saved))locale=saved;}catch{/* Storage is optional. */}
+ // First visit (nothing saved): follow the browser's preferred languages, e.g. "pt-BR" -> "pt".
+ // A browser preferring only unsupported languages gets English; no browser hint keeps Japanese.
+ // The detected language is not saved, so only an explicit choice in #language sticks.
+ function browserLanguage(){
+  const preferred=(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language]).filter(Boolean);
+  if(!preferred.length)return 'ja';
+  for(const tag of preferred){const base=String(tag).toLowerCase().split(/[-_]/)[0];if(locales.includes(base))return base;}
+  return 'en';
+ }
+ let locale='ja',saved=null;
+ try{saved=localStorage.getItem('hf-language');}catch{/* Storage is optional. */}
+ locale=locales.includes(saved)?saved:browserLanguage();
  const escape=s=>s.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
  const templates=Object.entries(HF_MESSAGES).filter(([k])=>k.includes('{')).map(([source,values])=>{
   const names=[],parts=source.split(/(\{[a-z]+\})/);const regex=new RegExp('^'+parts.map(part=>{if(/^\{[a-z]+\}$/.test(part)){names.push(part.slice(1,-1));return '(.+?)';}return escape(part);}).join('')+'$');
