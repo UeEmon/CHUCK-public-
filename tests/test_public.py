@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
 import urllib.error
@@ -229,7 +230,10 @@ class PublicModeTests(unittest.TestCase):
         try:self.assertEqual(self.browser('/api/predict',dict(tx_lat=35.3,tx_lon=139.67,rx_lat=13.45,rx_lon=144.75))[0],429)
         finally:self.public.LIMITER=previous
         self.assertEqual(self.browser('/api/predict',dict(tx_lat='north'))[0],400)
-        after=report()
+        for _ in range(50): # the calculation is counted just after the response is sent
+            after=report()
+            if after['failed'].get('/api/predict',0)>before['failed'].get('/api/predict',0):break
+            time.sleep(.05)
         delta=lambda key:after['summary'][key]-before['summary'][key]
         self.assertEqual((delta('page_views'),after['pages'].get('/',0)-before['pages'].get('/',0)),(4,2))
         self.assertGreaterEqual(after['summary']['visitors'],1)
@@ -267,6 +271,19 @@ class PublicModeTests(unittest.TestCase):
             self.assertEqual((self.public.COUNTRIES.lookup('1.2.3.4'),self.public.COUNTRY_TABLE['edition'],self.public.COUNTRY_TABLE['error']),('JP','2026-12',None))
             report=json.loads(self.request('/api/admin/analytics?days=1',admin=True)[1])
             self.assertEqual((report['country_table']['loaded'],report['country_table']['edition']),(True,'2026-12'))
+
+    def test_daily_report_endpoints(self):
+        self.assertEqual(self.request('/api/admin/analytics-report.pdf')[0],403)
+        status,body=self.request('/api/admin/analytics-report.pdf?day=2026-12-01',admin=True)
+        self.assertEqual(status,200);self.assertTrue(body.startswith(b'%PDF'))
+        self.assertEqual(self.request('/api/admin/analytics-report.pdf?day=12/01',admin=True)[0],400)
+        self.assertEqual(self.request('/api/admin/analytics-report.pdf',admin=True)[0],200)
+        with unittest.mock.patch.dict(os.environ,{'CHUCK_REPORT_TO':'','CHUCK_SMTP_HOST':''}):
+            status,body=self.request('/api/admin/analytics-report',admin=True)
+            self.assertEqual((status,json.loads(body)['configured']),(200,False))
+            status,body=self.request('/api/admin/analytics-report/send',{},admin=True)
+            self.assertEqual(status,502);self.assertIn('設定されていません',json.loads(body)['error'])
+        self.assertEqual(self.request('/api/admin/analytics-report/send',{})[0],403)
 
     def test_analytics_admin_page_is_translated(self):
         status,body=self.request('/analytics-admin.html');body=body.decode()

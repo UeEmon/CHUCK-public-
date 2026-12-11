@@ -12,6 +12,16 @@ services:
       CHUCK_RESULT_RETENTION_DAYS: "${CHUCK_RESULT_RETENTION_DAYS:-30}"
       CHUCK_MAX_RESULTS: "${CHUCK_MAX_RESULTS:-20000}"
       CHUCK_ANALYTICS_RETENTION_DAYS: "${CHUCK_ANALYTICS_RETENTION_DAYS:-400}"
+      # Daily access analytics report (PDF) by mail. Nothing is sent until CHUCK_REPORT_TO and CHUCK_SMTP_HOST are set.
+      CHUCK_REPORT_TO: "${CHUCK_REPORT_TO:-}"
+      CHUCK_REPORT_HOUR_UTC: "${CHUCK_REPORT_HOUR_UTC:-0}"
+      CHUCK_REPORT_SITE: "${CHUCK_REPORT_SITE:-}"
+      CHUCK_SMTP_HOST: "${CHUCK_SMTP_HOST:-}"
+      CHUCK_SMTP_PORT: "${CHUCK_SMTP_PORT:-587}"
+      CHUCK_SMTP_SECURITY: "${CHUCK_SMTP_SECURITY:-starttls}"
+      CHUCK_SMTP_USER: "${CHUCK_SMTP_USER:-}"
+      CHUCK_SMTP_PASSWORD: "${CHUCK_SMTP_PASSWORD:-}"
+      CHUCK_SMTP_FROM: "${CHUCK_SMTP_FROM:-}"
       # GitHub Sponsors page shown with the antenna request (https: or mailto:).
       CHUCK_DONATION_URL: "${CHUCK_DONATION_URL:-}"
       # Leave empty to use the built-in page /catalog.html once the webhook is set up.

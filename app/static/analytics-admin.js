@@ -145,4 +145,25 @@
   }catch(e){say(e.message,true);}
  }
  select.onchange=load;load();
+ // Daily report by mail: settings state, recent sends, a PDF preview and a test send.
+ const reportState=document.getElementById('report-state');
+ async function reportStatus(){
+  try{
+   const r=await fetch('/api/admin/analytics-report'),v=await r.json();if(!r.ok)throw Error(v.error||'失敗しました');
+   const utc=String(v.hour_utc).padStart(2,'0'),jst=String((v.hour_utc+9)%24).padStart(2,'0');
+   reportState.textContent=v.configured?`送信先 ${v.recipients}件、毎日 ${utc}:00Z（日本時間 ${jst}:00）に送信します。`:'送信先またはSMTPサーバーが設定されていないため、送信していません。PDFのダウンロードはできます。';
+   document.getElementById('report-test').disabled=!v.configured;
+   table(document.getElementById('report-history'),['集計日','送信時刻','試行回数','エラー'],
+    v.history.map(h=>[h.day,h.sent_at?when(h.sent_at):'未送信',h.tries,h.error||'—']));
+  }catch(e){reportState.textContent=e.message;}
+ }
+ const when=iso=>new Date(iso).toLocaleString('sv-SE',{timeZone:'Asia/Tokyo'}).slice(0,16)+' JST';
+ document.getElementById('report-test').onclick=async e=>{
+  e.target.disabled=true;say('送信中…');
+  try{const r=await fetch('/api/admin/analytics-report/send',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),v=await r.json().catch(()=>({}));
+   if(!r.ok)throw Error(v.error||'失敗しました');say('テスト送信しました');}
+  catch(err){say(err.message,true);}
+  finally{e.target.disabled=false;reportStatus();}
+ };
+ reportStatus();
 })();

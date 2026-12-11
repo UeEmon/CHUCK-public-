@@ -19,6 +19,7 @@
 <div class="panel"><h3>ページ別の表示回数</h3><div id="analytics-pages" class="table-wrap"></div></div>
 <div class="panel"><h3>国・地域別の訪問者</h3><p class="hint">その日に初めて訪れた訪問者を、接続元IPから判定した国・地域ごとに数えます。保存するのは国・地域の記号だけです。</p><div id="analytics-countries" class="table-wrap"></div><p id="analytics-geoip" class="hint"></p></div>
 <div class="panel"><h3>表示言語</h3><p class="hint">アプリを開いたときの表示言語ごとの回数です。</p><div id="analytics-languages" class="table-wrap"></div><h4>言語の切り替え</h4><p class="hint">アプリの言語メニューで表示言語を切り替えた回数を、切り替え前と切り替え後の言語ごとに数えます。</p><div id="analytics-switches" class="table-wrap"></div><div id="analytics-switch-targets" class="table-wrap" style="margin-top:12px"></div></div>
+<div class="panel" id="report-panel"><h3>日報のメール送信</h3><p class="hint">前日（日本時間）のアクセス解析をPDFにまとめて、毎日決まった時刻（UTC）にメールで送ります。送信先とSMTPサーバーは環境変数で設定します（CHUCK_REPORT_TO・CHUCK_SMTP_HOSTなど）。</p><p id="report-state" class="hint"></p><p class="exports"><a id="report-pdf" href="/api/admin/analytics-report.pdf" download>昨日の日報PDFをダウンロード</a><button type="button" id="report-test">昨日の日報をテスト送信</button></p><div id="report-history" class="table-wrap"></div></div>
 <p id="analytics-retention" class="hint"></p>
 </div>
 <script src="analytics-admin.js"></script><script src="i18n-messages.js"></script><script src="support-messages.js"></script><script src="i18n.js"></script>

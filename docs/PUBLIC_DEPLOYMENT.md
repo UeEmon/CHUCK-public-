@@ -135,6 +135,24 @@ admin.{$CHUCK_DOMAIN} {
 - 新規と再訪は、`public.js` がブラウザの localStorage に最後に開いた日付だけを保存し、その日の最初の読み込みで `/api/analytics/visit` に送ります（IDは使いません）。
 - 集計は `CHUCK_ANALYTICS_RETENTION_DAYS`（既定400日）を過ぎると削除します。
 
+### 日報のメール送信
+
+前日（日本時間の0時〜24時）のアクセス解析をPDFにまとめ、毎日 `CHUCK_REPORT_HOUR_UTC` 時（既定 0 時 = 00:00Z、日本時間9時）にメールで送ります。PDFには主な数値と前日比、直近30日の推移、経路・キャンペーン・機能・計算・ページ・国・地域・表示言語・端末などの表（当日と直近7日間）、曜日・時間帯の表が入ります。
+
+| 環境変数 | 内容 |
+| --- | --- |
+| `CHUCK_REPORT_TO` | 送信先のメールアドレス（複数はカンマ区切り）。空なら送りません |
+| `CHUCK_SMTP_HOST` / `CHUCK_SMTP_PORT` | SMTPサーバーとポート（既定587） |
+| `CHUCK_SMTP_SECURITY` | `starttls`（既定）・`ssl`（ポート465など）・`none` |
+| `CHUCK_SMTP_USER` / `CHUCK_SMTP_PASSWORD` | SMTP認証。Gmailなどはアプリパスワードを使います |
+| `CHUCK_SMTP_FROM` | 差出人（既定は `CHUCK_SMTP_USER`） |
+| `CHUCK_REPORT_HOUR_UTC` | 送信する時刻（UTCの時、0〜23） |
+| `CHUCK_REPORT_SITE` | PDFのヘッダーに載せるサイト名（任意） |
+
+- 送信済みの日はデータベースに記録し、同じ日を二度送りません。失敗したときは30分ごとに5回まで再試行します。サーバーが送信時刻に止まっていた場合は、起動後に前日分を送ります。
+- 管理サイトの「アクセス解析」の下にある「日報のメール送信」で、設定の状態と送信の履歴を確認し、昨日の日報PDFのダウンロード（`/api/admin/analytics-report.pdf?day=YYYY-MM-DD`）とテスト送信ができます。
+- PDFの日本語は、PDFビューアーに標準で入っている日本語フォント（HeiseiKakuGo-W5）を指定し、フォントを埋め込んでいません。Adobe Acrobat・macOS・iOS・Chrome などで表示できます。
+
 ## 起動
 
 ```sh

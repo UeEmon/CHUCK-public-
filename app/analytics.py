@@ -177,9 +177,10 @@ class Analytics:
             visitors=dict(c.execute('SELECT day,COUNT(*) FROM analytics_visitors WHERE day>=? AND day<? GROUP BY day',(start,end)).fetchall())
         return counts,visitors
 
-    def window(self,days):
+    def window(self,days,last=None):
+        """The period of `days` days ending with `last` (a JST date, default today), and the period before it."""
         days=max(1,min(MAX_DAYS,days))
-        end=datetime.fromisoformat(self.today())
+        end=datetime.fromisoformat(last or self.today())
         return days,end,(end-timedelta(days=days-1)).date().isoformat(),(end-timedelta(days=2*days-1)).date().isoformat()
 
     def summary(self,counts,visitors):
@@ -196,9 +197,9 @@ class Analytics:
         lines=['day,kind,key,count']+[f'{d},visitors,,{n}' for d,n in sorted(visitors.items())]+[f'{d},{k},{key},{n}' for d,k,key,n in counts]
         return '\n'.join(lines)+'\n'
 
-    def report(self,days):
-        days,end,start,previous=self.window(days)
-        counts,visitors=self.rows(start)
+    def report(self,days,last=None):
+        days,end,start,previous=self.window(days,last)
+        counts,visitors=self.rows(start,(end+timedelta(days=1)).date().isoformat())
         before=self.summary(*self.rows(previous,start))
         daily={(end-timedelta(days=i)).date().isoformat():dict(page_views=0,visitors=0,api_calls=0,api_limited=0,bots=0) for i in range(days-1,-1,-1)}
         totals={k:{} for k in KINDS}
