@@ -164,6 +164,10 @@ python3 -m unittest discover -s tests
 - 公開リポジトリに直接入った変更があると、上書きで消さないように同期を止めます。その変更をこのリポジトリに取り込めば、次の同期から再開します。
 - 手動で同期し直すときは、Actions の Publish を Run workflow で実行します。
 
+## PR での試験
+
+main への PR では `.github/workflows/test.yml` が `python -m unittest discover -s tests` を実行します。main に入ると公開版と本番へそのまま写るので、マージ前にこの試験が通っていることを確かめてください。同梱エンジンのビルドや ffmpeg が要る試験はここでは飛ばされるため、それらに触る変更は手元でも試験を回してください。
+
 ## 本家への自動マージ
 
 main が更新されると、`.github/workflows/upstream.yml` が本家 [UeEmon/VOCAP-COMPATIBILITY-](https://github.com/UeEmon/VOCAP-COMPATIBILITY-) の main へこのリポジトリの main を git merge します。開発版・公開版に入った機能は、これで本家にも入ります。本家だけの変更（海自の参考プリセットなど）はマージなので消えません。

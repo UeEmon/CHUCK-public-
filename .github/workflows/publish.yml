@@ -17,11 +17,15 @@ jobs:
     # 公開版にも同じファイルが写るため、公開版では動かさない
     if: github.repository == 'UeEmon/CHUCK-public-dev'
     runs-on: ubuntu-latest
+    # 普段は30秒ほどで終わる。固まったときに既定の6時間ぶん課金されないよう打ち切る
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           path: dev
           fetch-depth: 100
+          # 履歴は木の照合（%T）にしか使わないので、古い版のファイル本体は取らない
+          filter: blob:none
       - name: Copy main to CHUCK-public-
         env:
           KEY: ${{ secrets.PUBLIC_DEPLOY_KEY }}

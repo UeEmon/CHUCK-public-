@@ -1,0 +1,29 @@
+# 開発用 CHUCK-public-dev への PR で単体試験を回す。
+# main に入ると Publish で公開版（＝Oracle Cloud の本番）へそのまま写るため、その前に落ちる試験を見つける。
+# 本家へのマージ後の試験（upstream.yml）はそのまま残す。
+# 同梱エンジンのビルドや ffmpeg が要る試験はここでは飛ばされる。それらはローカルで回す。
+name: Test
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+# 同じ PR に続けて push したら、古いほうの試験は止める
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  unittest:
+    # 公開版・本家にも同じファイルが写るため、開発用でだけ動かす
+    if: github.repository == 'UeEmon/CHUCK-public-dev'
+    runs-on: ubuntu-latest
+    # 普段は1分ほど
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: python -m unittest discover -s tests
+        run: python -m unittest discover -s tests -q

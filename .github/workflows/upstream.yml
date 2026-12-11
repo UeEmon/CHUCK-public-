@@ -19,6 +19,8 @@ jobs:
     # 公開版・本家にも同じファイルが写るため、開発用でだけ動かす
     if: github.repository == 'UeEmon/CHUCK-public-dev'
     runs-on: ubuntu-latest
+    # 普段は1分ほど（試験が半分強）。固まったときに既定の6時間ぶん課金されないよう打ち切る
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,7 +39,8 @@ jobs:
           chmod 600 ~/.ssh/upstream
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > ~/.ssh/known_hosts
           export GIT_SSH_COMMAND='ssh -i ~/.ssh/upstream -o IdentitiesOnly=yes'
-          git clone --quiet git@github.com:UeEmon/VOCAP-COMPATIBILITY-.git up
+          # 古い版のファイル本体は、マージで要るぶんだけ後から取る（同じ鍵で取りに行く）
+          git clone --quiet --filter=blob:none git@github.com:UeEmon/VOCAP-COMPATIBILITY-.git up
           cd up
           git config user.name Claude
           git config user.email noreply@anthropic.com
