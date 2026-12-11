@@ -46,7 +46,8 @@ ADMIN_GET=('/api/ai-settings','/api/antenna-imports','/api/positions','/api/watc
 ADMIN_POST=('/api/ai-settings','/api/position-stations','/api/presets','/api/antenna-imports','/api/antenna-patterns','/api/watches')
 WEBHOOK='/api/sponsors/webhook'
 BEACONS={'/api/analytics/language':('lang','language',analytics.LANGUAGES),'/api/analytics/feature':('feature','feature',analytics.FEATURES),
-         '/api/analytics/language-switch':('switch','switch',analytics.SWITCHES)}
+         '/api/analytics/language-switch':('switch','switch',analytics.SWITCHES),
+         '/api/analytics/visit':('return','visit',analytics.RETURNS)}
 
 
 def admin_secret():
@@ -285,7 +286,12 @@ class PublicHandler(server.Handler):
         return self.headers.get('User-Agent','')[:512]
 
     def count_page(self,path):
-        ANALYTICS.page(path,self.client(),self.user_agent())
+        ANALYTICS.page(path,self.client(),self.user_agent(),self.headers.get('Referer','')[:1024],self.headers.get('Host',''),urlparse(self.path).query[:1024])
+
+    def send_response(self,code,message=None):
+        # Remembered so that the analytics can tell a calculation's outcome.
+        self.status=code
+        super().send_response(code,message)
 
     def beacon(self,path):
         # Sent by public.js: the UI language once per app load, each change of it, and each tab the first time it is opened.
@@ -362,6 +368,10 @@ class PublicHandler(server.Handler):
         if path=='/api/admin/donations':
             return self.json(200,dict(DONATIONS.ledger(),fixed_cost_usd=int_env('CHUCK_MONTHLY_COST_USD',0),running_costs=DONATIONS.running_costs(),goal_usd=monthly_goal()))
         if path=='/api/admin/rate-limit':return self.json(200,dict(RATE_SETTINGS.current(),defaults=RATE_DEFAULTS))
+        if path=='/api/admin/analytics.csv':
+            try:days=int(parse_qs(urlparse(self.path).query).get('days',['30'])[0])
+            except ValueError:return self.json(400,{'error':'期間は日数で指定してください'})
+            return self.send(200,'\ufeff'+ANALYTICS.csv(days),'text/csv; charset=utf-8',f'chuck-analytics-{ANALYTICS.today()}-{max(1,min(analytics.MAX_DAYS,days))}d.csv')
         if path=='/api/admin/analytics':
             try:days=int(parse_qs(urlparse(self.path).query).get('days',['30'])[0])
             except ValueError:return self.json(400,{'error':'期間は日数で指定してください'})
@@ -450,10 +460,13 @@ class PublicHandler(server.Handler):
             if refs and not only_published(refs,published_refs(server.PRESETS.snapshot())):
                 return self.json(400,{'error':'公開版では管理者が公開した移動局だけを使用できます'})
             retry=LIMITER.take(self.client(),COST[path])
-            ANALYTICS.add('limited' if retry else 'api',path,user_agent=self.user_agent())
             if retry:
+                ANALYTICS.add('limited',path,events=[('api_hour',analytics.slot(ANALYTICS.clock()),1)])
                 return self.json(429,{'error':f'計算回数の上限に達しました。約{(retry+59)//60}分後に再実行してください。'})
             self.rfile=io.BytesIO(body)
+            started=time.monotonic();self.status=None
+            try:return super().do_POST()
+            finally:ANALYTICS.calculation(path,self.status or 500,time.monotonic()-started)
         return super().do_POST()
 
 

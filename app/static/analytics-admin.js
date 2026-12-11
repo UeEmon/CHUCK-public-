@@ -20,16 +20,20 @@
   if(!rows.length)return target.replaceChildren(el('p',{className:'muted',textContent:'まだありません'}));
   const t=document.createElement('table'),head=t.insertRow();
   // Names (the leading columns, native names included) on the left, counts on the right.
-  const names=Math.max(1,rows[0].native===true?1:rows[0].native||1),align=i=>i<names?'left':'right';
+  const count=v=>typeof v==='number'||/^(—|[\d.,]+ ?(%|ms|s))$/.test(v),align=i=>i&&count(rows[0][i])?'right':'left';
   headers.forEach((h,i)=>{const th=el('th',{textContent:h});th.style.textAlign=align(i);head.append(th);});
   for(const r of rows){const tr=t.insertRow();r.forEach((v,i)=>{const td=tr.insertCell();td.style.textAlign=align(i);if(i<(r.native===true?1:r.native||0))td.dataset.userContent='';td.textContent=typeof v==='number'?num(v):v;});}
   target.replaceChildren(t);
  }
  function share(entries,total){return entries.map(([k,n])=>[k,n,total?`${(100*n/total).toFixed(1)}%`:'—']);}
- function summary(s){
-  const tile=(label,value,note)=>el('div',null,el('span',{textContent:label}),el('strong',{textContent:num(value)}),...(note?[el('small',{textContent:note,style:'display:block'})]:[]));
+ function summary(s,prev){
+  const tile=(label,key,note)=>{
+   // Change from the previous period of the same length.
+   const now=s[key],was=prev?.[key],change=was?`前の期間比 ${now>=was?'+':''}${Math.round(100*(now-was)/was)}%`:prev?'前の期間：0':'';
+   return el('div',null,el('span',{textContent:label}),el('strong',{textContent:num(now)}),...[note,change].filter(Boolean).map(t=>el('small',{textContent:t,style:'display:block'})));
+  };
   document.getElementById('analytics-summary').replaceChildren(
-   tile('ページビュー',s.page_views),tile('ユニーク訪問者',s.visitors,'日ごとの人数の合計'),tile('計算の実行回数',s.api_calls),tile('上限で拒否',s.api_limited),tile('ボット等（除外）',s.bots));
+   tile('ページビュー','page_views'),tile('ユニーク訪問者','visitors','日ごとの人数の合計'),tile('計算の実行回数','api_calls'),tile('上限で拒否','api_limited'),tile('計算の失敗','api_failed'),tile('ボット等（除外）','bots'));
  }
  function chart(days){
   // Bars: page views per day. Dots: unique visitors that day.
@@ -62,10 +66,50 @@
   const state=t.loaded?`国・地域の判定：DB-IP IP to Country Lite（${t.edition}版、CC BY 4.0）。`:t.error?`国・地域の判定表を読み込めていません（${t.error}）。読み込むまでは「不明」として数えます。`:'国・地域の判定表を読み込み中です。読み込むまでは「不明」として数えます。';
   note.replaceChildren(state+' ',credit);
  }
- window.addEventListener('hf-language-change',()=>{if(last)countries(last);});
+ window.addEventListener('hf-language-change',()=>{if(last){countries(last);hours(last);}});
+ const seconds=ms=>ms<1000?`${Math.round(ms)} ms`:`${(ms/1000).toFixed(ms<10000?1:0)} s`;
+ // Referring sites grouped by kind; other sites are listed as they are.
+ const SEARCH=/(^|\.)(google\.[a-z.]+|bing\.com|search\.yahoo\.[a-z.]+|yahoo\.co\.jp|duckduckgo\.com|baidu\.com|yandex\.[a-z.]+|naver\.com|ecosia\.org|search\.brave\.com|startpage\.com)$/;
+ const SOCIAL=/(^|\.)(t\.co|x\.com|twitter\.com|facebook\.com|instagram\.com|linkedin\.com|lnkd\.in|reddit\.com|youtube\.com|threads\.net|bsky\.app|line\.me|discord\.com|qrz\.com)$|^mastodon\./;
+ const group=host=>host==='direct'?'直接（ブックマーク・URLの入力・QRコードなど）':host==='other'?'不明':SEARCH.test(host)?'検索エンジン':SOCIAL.test(host)?'SNS・コミュニティ':'その他のサイト';
+ function sources(r){
+  const all=Object.entries(r.sources||{}),total=all.reduce((s,[,n])=>s+n,0),groups={};
+  for(const [host,n]of all){const g=group(host);groups[g]=(groups[g]||0)+n;}
+  table(document.getElementById('analytics-source-groups'),['流入経路','回数','割合'],share(Object.entries(groups).sort((a,b)=>b[1]-a[1]),total));
+  const sites=all.filter(([h])=>h!=='direct'&&h!=='other').sort((a,b)=>b[1]-a[1]);
+  table(document.getElementById('analytics-sources'),['サイト','種類','回数','割合'],share(sites,total).map(([h,n,p])=>Object.assign([h,group(h),n,p],{native:1})));
+  const campaigns=Object.entries(r.campaigns||{}).sort((a,b)=>b[1]-a[1]);
+  table(document.getElementById('analytics-campaigns'),['キャンペーン名','回数'],campaigns.map(([k,n])=>Object.assign([k,n],{native:true})));
+ }
+ // Weekday names from the browser in the chosen language (2024-01-01 was a Monday).
+ const weekday=w=>{try{return new Intl.DateTimeFormat(window.HF_I18N?.language||'ja',{weekday:'short',timeZone:'UTC'}).format(Date.UTC(2024,0,1+w));}catch{return String(w);}};
+ const hoursKind=document.getElementById('analytics-hours-kind');
+ function hours(r){
+  // Weekday by hour; brighter is more, on the same scale as the map legend.
+  const data=r[hoursKind.value]||{},max=Math.max(1,...Object.values(data)),t=document.createElement('table');t.className='heat';
+  const head=t.insertRow();head.append(el('th'));for(let h=0;h<24;h++)head.append(el('th',{textContent:String(h)}));
+  [0,1,2,3,4,5,6].forEach(w=>{
+   const day=weekday(w),tr=t.insertRow(),th=el('th',{textContent:day});th.dataset.userContent='';tr.append(th);
+   for(let h=0;h<24;h++){
+    const n=data[`${w}-${String(h).padStart(2,'0')}`]||0,f=n/max,td=tr.insertCell();
+    td.style.background=n?`color-mix(in srgb, #7bdfac ${Math.round(15+85*f)}%, #18324c)`:'#0c1824';td.style.color=f>.4?'#062c24':'var(--text)';
+    td.textContent=n?num(n):'';td.title=`${day} ${h}:00–${h}:59  ${num(n)}`;td.dataset.userContent='';
+   }
+  });
+  document.getElementById('analytics-hours').replaceChildren(Object.keys(data).length?t:el('p',{className:'muted',textContent:'まだありません'}));
+ }
+ hoursKind.onchange=()=>{if(last)hours(last);};
+ const DEVICES={desktop:'パソコン',mobile:'スマートフォン',tablet:'タブレット'},RETURNS={new:'新規',returning:'再訪'};
+ function devices(r){
+  const part=(id,header,data,label)=>{const rows=Object.entries(data||{}).sort((a,b)=>b[1]-a[1]),total=rows.reduce((s,[,n])=>s+n,0);
+   table(document.getElementById(id),[header,'訪問者','割合'],share(rows,total).map(([k,n,p])=>label?[label[k]||'その他',n,p]:Object.assign([k==='other'?'その他':k,n,p],{native:k==='other'?0:1})));};
+  part('analytics-devices','端末',r.devices,DEVICES);part('analytics-browsers','ブラウザ',r.browsers);part('analytics-systems','OS',r.systems);
+  const rows=Object.entries(r.returns||{}).sort((a,b)=>b[1]-a[1]),total=rows.reduce((s,[,n])=>s+n,0);
+  table(document.getElementById('analytics-returns'),['区分','回数','割合'],share(rows,total).map(([k,n,p])=>[RETURNS[k]||k,n,p]));
+ }
  function show(r){
   last=r;
-  summary(r.summary);chart(r.days);
+  summary(r.summary,r.previous);chart(r.days);
   table(document.getElementById('analytics-daily'),['日付','ページビュー','ユニーク訪問者','計算の実行回数','上限で拒否'],
    r.days.slice().reverse().map(d=>[d.day,d.page_views,d.visitors,d.api_calls,d.api_limited]));
   table(document.getElementById('analytics-features'),['機能','開いた回数','計算の実行回数','上限で拒否'],
@@ -73,8 +117,10 @@
     .filter(row=>row[1]||typeof row[2]==='number'&&(row[2]||row[3])).sort((a,b)=>b[1]-a[1]));
   countries(r);
   const kinds=[...new Set([...Object.keys(API),...Object.keys(r.api),...Object.keys(r.limited)])].filter(k=>r.api[k]||r.limited[k]);
-  table(document.getElementById('analytics-api'),['計算の種類','実行回数','上限で拒否'],
-   kinds.sort((a,b)=>(r.api[b]||0)-(r.api[a]||0)).map(k=>[API[k]||k,r.api[k]||0,r.limited[k]||0]));
+  const average=k=>{const done=(r.api[k]||0)-(r.failed[k]||0)-(r.busy[k]||0);return done>0&&r.api_ms[k]!==undefined?seconds(r.api_ms[k]/done):'—';};
+  table(document.getElementById('analytics-api'),['計算の種類','実行回数','上限で拒否','失敗','混雑','平均時間'],
+   kinds.sort((a,b)=>(r.api[b]||0)-(r.api[a]||0)).map(k=>[API[k]||k,r.api[k]||0,r.limited[k]||0,r.failed[k]||0,r.busy[k]||0,average(k)]));
+  sources(r);hours(r);devices(r);
   table(document.getElementById('analytics-pages'),['ページ','表示回数','割合'],
    share(Object.entries(r.pages).sort((a,b)=>b[1]-a[1]),r.summary.page_views).map(([k,n,p])=>[PAGES[k]||k,n,p]));
   const languages=Object.entries(r.languages).sort((a,b)=>b[1]-a[1]),total=languages.reduce((s,[,n])=>s+n,0);
@@ -92,6 +138,7 @@
  async function load(){
   say('読み込み中…');
   try{
+   document.getElementById('analytics-csv').href='/api/admin/analytics.csv?days='+encodeURIComponent(select.value);
    const response=await fetch('/api/admin/analytics?days='+encodeURIComponent(select.value)),v=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(v.error||'失敗しました');
    show(v);say('');

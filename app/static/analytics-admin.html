@@ -5,14 +5,17 @@
 <div class="workspace" style="max-width:1100px;margin:auto">
 <p id="status" class="muted" role="status"></p>
 <div class="panel">
-<div class="panel-title"><h3>アクセス解析</h3><label>期間<select id="analytics-days"><option value="1">本日</option><option value="7">7日間</option><option value="30" selected>30日間</option><option value="90">90日間</option><option value="365">365日間</option></select></label></div>
+<div class="panel-title"><h3>アクセス解析</h3><div style="display:flex;align-items:center;gap:14px"><label>期間<select id="analytics-days"><option value="1">本日</option><option value="7">7日間</option><option value="30" selected>30日間</option><option value="90">90日間</option><option value="365">365日間</option></select></label><a id="analytics-csv" href="/api/admin/analytics.csv?days=30" download style="color:var(--accent);font-size:12px">CSVで書き出す</a></div></div>
 <p class="hint">公開サイトの利用状況です（管理サイトからのアクセスは含みません）。外部の解析サービスやCookieは使わず、日ごとの件数だけをサーバーに保存します。訪問者は接続元IPとブラウザの種類を、日ごとに変わる乱数と合わせてハッシュ化して数えます。乱数は保存しないため、IPには戻せず、別の日の訪問者とも結び付けられません。日付は日本時間です。</p>
 <div id="analytics-summary" class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
 <div id="analytics-chart"></div>
 </div>
 <div class="panel"><h3>日別の推移</h3><div id="analytics-daily" class="table-wrap"></div></div>
+<div class="panel"><h3>アクセスの経路</h3><p class="hint">ページを開く直前にいたサイト（リンク元）の種類ごとの回数です。保存するのはリンク元のドメイン名だけで、検索語やURLの残りは保存しません。サイト内の移動は数えません。</p><div id="analytics-source-groups" class="table-wrap"></div><h4>リンク元のサイト</h4><div id="analytics-sources" class="table-wrap"></div><h4>キャンペーン</h4><p class="hint">URLに ?ref=名前 または ?utm_source=名前 を付けたリンク（パンフレットのQRコードなど）から開かれた回数です。</p><div id="analytics-campaigns" class="table-wrap"></div></div>
+<div class="panel"><div class="panel-title"><h3>曜日・時間帯</h3><label>表示<select id="analytics-hours-kind"><option value="page_hours">ページビュー</option><option value="api_hours">計算の要求</option></select></label></div><p class="hint">曜日と時刻（日本時間）ごとの回数です。色が明るいほど多いことを表します。</p><div id="analytics-hours" class="table-wrap"></div></div>
+<div class="panel"><h3>端末・ブラウザ</h3><p class="hint">その日に初めて訪れた訪問者を、ブラウザが送る情報（User-Agent）から大まかに分類して数えます。User-Agentそのものは保存しません。</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px"><div id="analytics-devices" class="table-wrap"></div><div id="analytics-browsers" class="table-wrap"></div><div id="analytics-systems" class="table-wrap"></div></div><h4>新規と再訪</h4><p class="hint">その日に初めてアプリを開いたブラウザが、以前にも開いたことがあるかどうかです。ブラウザには最後に開いた日付だけを保存し、IDは使いません。</p><div id="analytics-returns" class="table-wrap"></div></div>
 <div class="panel"><h3>機能別の利用</h3><p class="hint">「開いた回数」はアプリを開くたびに各タブ（機能）を初めて開いた回数で、最初に表示されるタブを含みます。「計算の実行回数」はその機能で実行した計算の回数です。</p><div id="analytics-features" class="table-wrap"></div></div>
-<div class="panel"><h3>計算の利用回数</h3><p class="hint">「上限で拒否」は計算回数の上限に達して実行しなかった回数です。</p><div id="analytics-api" class="table-wrap"></div></div>
+<div class="panel"><h3>計算の利用回数</h3><p class="hint">「上限で拒否」は計算回数の上限に達して実行しなかった回数です。「失敗」は入力の誤りやエラーで結果が出なかった回数、「混雑」は別の計算の実行中で実行できなかった回数です。「平均時間」は結果が出た計算の平均です。</p><div id="analytics-api" class="table-wrap"></div></div>
 <div class="panel"><h3>ページ別の表示回数</h3><div id="analytics-pages" class="table-wrap"></div></div>
 <div class="panel"><h3>国・地域別の訪問者</h3><p class="hint">その日に初めて訪れた訪問者を、接続元IPから判定した国・地域ごとに数えます。保存するのは国・地域の記号だけです。</p><div id="analytics-countries" class="table-wrap"></div><p id="analytics-geoip" class="hint"></p></div>
 <div class="panel"><h3>表示言語</h3><p class="hint">アプリを開いたときの表示言語ごとの回数です。</p><div id="analytics-languages" class="table-wrap"></div><h4>言語の切り替え</h4><p class="hint">アプリの言語メニューで表示言語を切り替えた回数を、切り替え前と切り替え後の言語ごとに数えます。</p><div id="analytics-switches" class="table-wrap"></div><div id="analytics-switch-targets" class="table-wrap" style="margin-top:12px"></div></div>

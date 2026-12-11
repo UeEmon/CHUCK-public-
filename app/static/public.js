@@ -190,6 +190,9 @@ Promise.all([PUBLIC_CONFIG,domReady]).then(([cfg])=>{
  const beacon=(path,body)=>fetch('/api/analytics/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true}).catch(()=>{});
  let shownLanguage=window.HF_I18N?.language||'ja';
  beacon('language',{language:shownLanguage});
+ // New or returning: only the date of the last visit is kept in this browser (no ID), and only the first load of a day is counted.
+ try{const today=new Date().toLocaleDateString('sv-SE'),last=localStorage.getItem('chuck-last-visit');
+  if(last!==today){beacon('visit',{visit:last?'returning':'new'});localStorage.setItem('chuck-last-visit',today);}}catch{/* Storage is optional. */}
  // A change of display language is counted as from>to, so the admin page shows which language visitors chose.
  window.addEventListener('hf-language-change',e=>{const next=e.detail?.language;if(next&&next!==shownLanguage){beacon('language-switch',{switch:shownLanguage+'>'+next});shownLanguage=next;}});
  // Each tab (feature) is counted the first time it is opened in this app load, the starting tab included.

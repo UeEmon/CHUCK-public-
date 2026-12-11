@@ -200,8 +200,8 @@ class PublicModeTests(unittest.TestCase):
             self.assertIn("'"+word+"'",script);self.assertIn(word,entries)
         self.assertEqual(set(self.public.COST),set(re.findall(r"'(/api/[a-z-]+)':",script.split('LABELS=',1)[1].split('};',1)[0])))
 
-    def browser(self,path,data=None,admin=False):
-        headers={'Content-Type':'application/json','Origin':self.url,'User-Agent':'Mozilla/5.0 Firefox/140.0'}
+    def browser(self,path,data=None,admin=False,extra=None):
+        headers={'Content-Type':'application/json','Origin':self.url,'User-Agent':'Mozilla/5.0 Firefox/140.0',**(extra or {})}
         if admin:headers['X-Chuck-Admin']=SECRET
         req=urllib.request.Request(self.url+path,data=json.dumps(data).encode() if data is not None else None,headers=headers)
         try:
@@ -219,18 +219,30 @@ class PublicModeTests(unittest.TestCase):
         self.assertEqual(self.browser('/api/analytics/language',dict(language='xx'))[0],400)
         self.assertEqual(self.browser('/api/analytics/language',dict(language='fr'),admin=True)[0],204)
         self.assertEqual(self.browser('/api/analytics/feature',dict(feature='mesh'))[0],204)
+        self.assertEqual(self.browser('/?ref=pamphlet',extra={'Referer':'https://www.bing.com/search?q=hf'})[0],200)
+        self.assertEqual(self.browser('/api/analytics/visit',dict(visit='returning'))[0],204)
+        self.assertEqual(self.browser('/api/analytics/visit',dict(visit='someone'))[0],400)
         self.assertEqual(self.browser('/api/analytics/feature',dict(feature='positions'))[0],400)
         self.assertEqual(self.browser('/api/analytics/language-switch',dict(switch='ja>de'))[0],204)
         for bad in ('ja>ja','ja>xx','ja'):self.assertEqual(self.browser('/api/analytics/language-switch',dict(switch=bad))[0],400,bad)
         previous=self.public.LIMITER;self.public.LIMITER=self.public.RateLimiter(0,60)
         try:self.assertEqual(self.browser('/api/predict',dict(tx_lat=35.3,tx_lon=139.67,rx_lat=13.45,rx_lon=144.75))[0],429)
         finally:self.public.LIMITER=previous
+        self.assertEqual(self.browser('/api/predict',dict(tx_lat='north'))[0],400)
         after=report()
         delta=lambda key:after['summary'][key]-before['summary'][key]
-        self.assertEqual((delta('page_views'),after['pages'].get('/',0)-before['pages'].get('/',0)),(3,1))
+        self.assertEqual((delta('page_views'),after['pages'].get('/',0)-before['pages'].get('/',0)),(4,2))
         self.assertGreaterEqual(after['summary']['visitors'],1)
         self.assertEqual(after['languages'].get('fr',0)-before['languages'].get('fr',0),1)
         self.assertEqual(after['features'].get('mesh',0)-before['features'].get('mesh',0),1)
+        self.assertEqual(after['sources'].get('bing.com',0)-before['sources'].get('bing.com',0),1)
+        self.assertEqual(after['campaigns'].get('pamphlet',0)-before['campaigns'].get('pamphlet',0),1)
+        self.assertEqual(after['returns'].get('returning',0)-before['returns'].get('returning',0),1)
+        self.assertIn('previous',after)
+        self.assertEqual(after['failed'].get('/api/predict',0)-before['failed'].get('/api/predict',0),1)
+        status,body=self.request('/api/admin/analytics.csv?days=7',admin=True)
+        self.assertEqual(status,200);self.assertTrue(body.decode('utf-8-sig').startswith('day,kind,key,count'))
+        self.assertEqual(self.request('/api/admin/analytics.csv?days=7')[0],403)
         self.assertEqual(after['switches'].get('ja>de',0)-before['switches'].get('ja>de',0),1)
         self.assertIn('loaded',after['country_table'])
         self.assertGreaterEqual(sum(after['countries'].values()),1)
