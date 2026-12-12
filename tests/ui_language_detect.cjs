@@ -11,7 +11,7 @@ async function shown(browser,languages,saved){
  const context=await browser.newContext();const page=await context.newPage();
  await page.addInitScript(([languages,saved])=>{
   Object.defineProperty(navigator,'languages',{get:()=>languages});
-  Object.defineProperty(navigator,'language',{get:()=>languages[0]});
+  Object.defineProperty(navigator,'language',{get:()=>languages[0]??''});
   if(saved)localStorage.setItem('hf-language',saved);
  },[languages,saved]);
  await page.goto(PAGE);
@@ -21,7 +21,7 @@ async function shown(browser,languages,saved){
 (async()=>{
  const browser=await chromium.launch(process.env.HF_UI_BROWSER?{executablePath:process.env.HF_UI_BROWSER}:{});
  try{
-  for(const [languages,expected] of [[['ja-JP','en'],'ja'],[['en-US'],'en'],[['pt-BR','en'],'pt'],[['de_DE'],'de'],[['KO'],'ko'],[['zh-CN','fr-CA','en'],'fr'],[['zh-CN','ru'],'en']]){
+  for(const [languages,expected] of [[['ja-JP','en'],'ja'],[['en-US'],'en'],[['pt-BR','en'],'pt'],[['de_DE'],'de'],[['KO'],'ko'],[['zh-CN','fr-CA','en'],'fr'],[['zh-CN','ru'],'en'],[[],'en']]){
    const r=await shown(browser,languages);
    assert.deepEqual(r,{language:expected,lang:expected,select:expected,stored:null},languages.join(','));
   }

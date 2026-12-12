@@ -3,11 +3,10 @@
 (function(){
  const locales=['ja','en','fr','es','it','pt','de','ko'],textState=new WeakMap(),attributeState=new WeakMap();
  // First visit (nothing saved): follow the browser's preferred languages, e.g. "pt-BR" -> "pt".
- // A browser preferring only unsupported languages gets English; no browser hint keeps Japanese.
+ // No browser hint, or only unsupported languages, gets English.
  // The detected language is not saved, so only an explicit choice in #language sticks.
  function browserLanguage(){
   const preferred=(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language]).filter(Boolean);
-  if(!preferred.length)return 'ja';
   for(const tag of preferred){const base=String(tag).toLowerCase().split(/[-_]/)[0];if(locales.includes(base))return base;}
   return 'en';
  }
