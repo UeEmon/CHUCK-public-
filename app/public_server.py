@@ -372,10 +372,11 @@ class PublicHandler(server.Handler):
         if path=='/api/admin/rate-limit':return self.json(200,dict(RATE_SETTINGS.current(),defaults=RATE_DEFAULTS))
         if path=='/api/admin/analytics-report':return self.json(200,REPORTS.status())
         if path=='/api/admin/analytics-report.pdf':
-            day=self.report_day(parse_qs(urlparse(self.path).query).get('day',[''])[0])
+            query=parse_qs(urlparse(self.path).query)
+            kind=query.get('kind',['daily'])[0];day=REPORTS.end(kind,query.get('day',[''])[0])
             if not day:return self.json(400,{'error':'日付はYYYY-MM-DDで指定してください'})
-            document,_=REPORTS.pdf(day)
-            return self.send(200,document,'application/pdf',f'chuck-analytics-{day}.pdf')
+            document,_=REPORTS.pdf(kind,day)
+            return self.send(200,document,'application/pdf',f'chuck-analytics-{kind}-{day.isoformat()}.pdf')
         if path=='/api/admin/analytics.csv':
             try:days=int(parse_qs(urlparse(self.path).query).get('days',['30'])[0])
             except ValueError:return self.json(400,{'error':'期間は日数で指定してください'})
@@ -391,12 +392,6 @@ class PublicHandler(server.Handler):
         filename,kind,content=row
         extension={'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[kind]
         return self.send(200,content,kind,f'catalog-{match.group(1)[:8]}.{extension}')
-
-    def report_day(self,value):
-        """A JST date for the daily report: the given one if valid, otherwise yesterday."""
-        if not value:return (datetime.fromisoformat(ANALYTICS.today())-timedelta(days=1)).date().isoformat()
-        try:return datetime.strptime(value,'%Y-%m-%d').date().isoformat()
-        except ValueError:return None
 
     def sponsors_webhook(self):
         secret=webhook_secret()
@@ -446,11 +441,11 @@ class PublicHandler(server.Handler):
             if path=='/api/admin/rate-limit':
                 return self.json(200,dict(RATE_SETTINGS.reset() if data.get('reset') is True else RATE_SETTINGS.save(data),defaults=RATE_DEFAULTS))
             if path=='/api/admin/analytics-report/send':
-                # A test mail of one day's report; it does not count as that day's scheduled mail.
-                day=self.report_day(str(data.get('day') or ''))
+                # A test mail of one report; it does not count as that period's scheduled mail.
+                kind=str(data.get('kind') or 'daily');day=REPORTS.end(kind,str(data.get('day') or ''))
                 if not day:raise ValueError('日付はYYYY-MM-DDで指定してください')
-                error=REPORTS.run(day,test=True)
-                return self.json(502 if error else 200,{'error':error} if error else {'sent':day})
+                error=REPORTS.run(kind,day.isoformat(),test=True)
+                return self.json(502 if error else 200,{'error':error} if error else {'sent':day.isoformat(),'kind':kind})
             if path=='/api/admin/running-cost':DONATIONS.set_running_cost(data.get('source'),data.get('usd'));return self.json(200,{'goal_usd':monthly_goal()})
             match=re.fullmatch(r'/api/admin/catalog-requests/([0-9a-f]{32})',path)
             if match:DONATIONS.update_catalog(match.group(1),data);return self.json(200,{'ok':True})

@@ -1,11 +1,15 @@
-"""Daily access analytics report: a one-day summary as PDF, mailed every day (public version only).
+"""Access analytics reports as PDF, mailed every day, week and month (public version only).
 
-At CHUCK_REPORT_HOUR_UTC (default 0, i.e. 00:00Z = 09:00 JST) the report for the
-previous JST day is made from the same daily counts as the admin page and sent
-by SMTP to CHUCK_REPORT_TO. Nothing else leaves the server: the PDF holds only
-counts, as the admin page does. A day is sent once; a failure is retried every
-30 minutes up to 5 times. The last results are kept in the analytics_reports
-table and shown on the admin page.
+At CHUCK_REPORT_HOUR_UTC (default 0, i.e. 00:00Z = 09:00 JST) the reports whose
+period ended the day before (JST) are made from the same daily counts as the
+admin page and sent by SMTP to CHUCK_REPORT_TO: the daily report of the previous
+day every day, the weekly report of the week Sunday to Saturday on Sundays, and
+the monthly report of the previous month on the 1st. Weekly and monthly reports
+add a trend analysis: changes from the period before, the long-term direction,
+peaks, and the items that grew, shrank or appeared. Nothing else leaves the
+server: the PDF holds only counts, as the admin page does. Each report is sent
+once; a failure is retried every 30 minutes up to 5 times. The last results are
+kept in the analytics_mail table and shown on the admin page.
 
 The PDF is written with the standard library only. Japanese text uses the
 standard Adobe-Japan1 font HeiseiKakuGo-W5 without embedding it, so PDF viewers
@@ -191,13 +195,24 @@ class Layout:
         self.y+=6
 
 
+KINDS={'daily':'日報','weekly':'週報','monthly':'月報'}
+UNIT={'daily':'前日','weekly':'前週','monthly':'前月'}
+
+
 def share(n,total):
     return f'{100*n/total:.1f}%' if total else '—'
 
 
-def change(now,was):
-    if not was:return '前日：0' if now else '—'
-    return f'前日比 {"+" if now>=was else ""}{round(100*(now-was)/was)}%'
+def pct(now,was):
+    """Change from `was` to `now` as a signed percentage, '—' when there is nothing to compare with."""
+    if not was:return '—'
+    v=round(100*(now-was)/was)
+    return f'+{v}%' if v>0 else f'−{-v}%' if v<0 else '±0%'
+
+
+def change(now,was,unit='前日'):
+    if not was:return f'{unit}：0' if now else '—'
+    return f'{unit}比 {pct(now,was)}'
 
 
 def top(data,limit,label=None):
@@ -206,74 +221,216 @@ def top(data,limit,label=None):
     return [[(label or {}).get(k,k),n,share(n,total)] for k,n in rows[:limit]],total
 
 
-def build(store,day,site=''):
-    """The report for one JST day (YYYY-MM-DD) as PDF bytes, and a short text summary for the mail body."""
-    one=prepare(store.report(1,day));week=prepare(store.report(7,day));month=store.report(30,day)
-    s=one['summary'];p=one['previous']
-    title=f'CHUCK アクセス解析 日報 {day}'
+def month_end(day):
+    return (day.replace(day=28)+timedelta(days=4)).replace(day=1)-timedelta(days=1)
+
+
+def period(kind,end):
+    """First and last JST date of the report that ends with `end` (a monthly report covers end's month)."""
+    if kind=='daily':return end,end
+    if kind=='weekly':return end-timedelta(days=6),end
+    return end.replace(day=1),month_end(end)
+
+
+def before(kind,start,end):
+    """The period just before, of the same kind."""
+    if kind=='monthly':
+        last=start-timedelta(days=1);return last.replace(day=1),last
+    n=(end-start).days+1
+    return start-timedelta(days=n),start-timedelta(days=1)
+
+
+def latest(kind,today):
+    """End of the latest finished period of this kind, seen on JST date `today`."""
+    yesterday=today-timedelta(days=1)
+    if kind=='daily':return yesterday
+    if kind=='weekly':return yesterday-timedelta(days=(yesterday.weekday()-5)%7) # weeks run Sunday to Saturday
+    return today.replace(day=1)-timedelta(days=1)
+
+
+def due_kinds(today):
+    """Reports whose period ended yesterday (JST): daily always, weekly on Sundays, monthly on the 1st."""
+    yesterday=today-timedelta(days=1)
+    return [k for k in KINDS if latest(k,today)==yesterday]
+
+
+def label(kind,start,end):
+    if kind=='daily':return end.isoformat()
+    if kind=='weekly':return f'{start.isoformat()}〜{end.isoformat()}'
+    return f'{end.year}年{end.month}月'
+
+
+def fetch(store,start,end):
+    return prepare(store.report((end-start).days+1,end.isoformat()))
+
+
+def series(days,kind):
+    """Daily rows summed by week (Sunday to Saturday) or month: [(label, page views, visitors)]."""
+    out={}
+    for d in days:
+        day=datetime.fromisoformat(d['day']).date()
+        key=(day-timedelta(days=(day.weekday()+1)%7)).isoformat()[5:] if kind=='weekly' else f'{day.year%100:02d}/{day.month:02d}'
+        pv,vis=out.get(key,(0,0));out[key]=(pv+d['page_views'],vis+d['visitors'])
+    return [(k,pv,vis) for k,(pv,vis) in out.items()]
+
+
+def slope(values):
+    """Least squares slope per step, relative to the mean (0.05 = +5% of the average per step)."""
+    n=len(values);mean=sum(values)/n if n else 0
+    if n<3 or not mean:return 0.0
+    mx=(n-1)/2
+    return sum((i-mx)*(v-mean) for i,v in enumerate(values))/sum((i-mx)**2 for i in range(n))/mean
+
+
+def movers(now,was,name,limit=3):
+    """Items that grew or shrank the most, and items new in this period."""
+    diff=sorted(((now.get(k,0)-was.get(k,0),k) for k in set(now)|set(was)),key=lambda t:(-abs(t[0]),t[1]))
+    up=[f'{name(k)} +{d}（{was.get(k,0)}→{now.get(k,0)}）' for d,k in diff if d>0][:limit]
+    down=[f'{name(k)} −{-d}（{was.get(k,0)}→{now.get(k,0)}）' for d,k in diff if d<0][:limit]
+    new=[name(k) for k in sorted(now,key=lambda k:-now[k]) if k not in was][:5]
+    return up,down,new
+
+
+def findings(kind,cur,prev,trend):
+    """Plain sentences on the trends of a weekly or monthly report."""
+    s,p=cur['summary'],prev['summary'];unit=UNIT[kind];days=cur['days']
+    if not s['page_views'] and not s['api_calls']:return ['この期間のアクセスはありませんでした。']
+    n=len(days);pn=max(1,(datetime.fromisoformat(cur['start'])-datetime.fromisoformat(prev['start'])).days)
+    # A month is compared by daily averages, since months differ in length.
+    avg=(lambda v,k:v/k) if kind=='monthly' else (lambda v,k:v)
+    out=[f'ページビューは{unit}比 {pct(avg(s["page_views"],n),avg(p["page_views"],pn))}、ユニーク訪問者は {pct(avg(s["visitors"],n),avg(p["visitors"],pn))}、'
+         f'計算の実行回数は {pct(avg(s["api_calls"],n),avg(p["api_calls"],pn))} でした。']
+    peak=max(days,key=lambda d:d['page_views'])
+    out.append(f'1日平均のページビューは {s["page_views"]/n:.1f}、最も多かった日は {peak["day"]}（{WEEKDAYS[datetime.fromisoformat(peak["day"]).weekday()]}）の {num(peak["page_views"])} です。')
+    weekday=[d['page_views'] for d in days if datetime.fromisoformat(d['day']).weekday()<5];weekend=[d['page_views'] for d in days if datetime.fromisoformat(d['day']).weekday()>=5]
+    if weekday and weekend:out.append(f'平日の1日平均は {sum(weekday)/len(weekday):.1f}、土日は {sum(weekend)/len(weekend):.1f} です。')
+    hours={}
+    for key,v in cur['page_hours'].items():hours[int(key[2:])]=hours.get(int(key[2:]),0)+v
+    if hours:
+        h=max(hours,key=hours.get);out.append(f'最も多い時間帯は日本時間の {h}時台です（ページビューの {share(hours[h],sum(hours.values()))}）。')
+    values=[pv for _,pv,_ in trend]
+    if len(values)>=3:
+        rate=slope(values);steps={'weekly':'週','monthly':'か月'}[kind]
+        direction='増加傾向' if rate>=0.03 else '減少傾向' if rate<=-0.03 else '横ばい'
+        out.append(f'直近{len(values)}{steps}のページビューは{direction}です（1{steps}あたり平均の {"+" if rate>=0 else "−"}{abs(round(100*rate))}%）。')
+    for title,key,name in (('リンク元のサイト','sources_sites',str),('キャンペーン','campaigns',str),('機能','features',lambda k:FEATURES.get(k,k)),
+                           ('国・地域','countries',lambda k:'不明' if k=='--' else k),('表示言語','languages',str),('ページ','pages',lambda k:PAGES.get(k,k))):
+        up,down,new=movers(cur.get(key) or {},prev.get(key) or {},name)
+        if up:out.append(f'{title}で増えたもの：'+'、'.join(up))
+        if down:out.append(f'{title}で減ったもの：'+'、'.join(down))
+        if new and prev['summary']['page_views']:out.append(f'新しく現れた{title}：'+'、'.join(new))
+    rate=lambda r:share(sum(r['failed'].values()),sum(r['api'].values()))
+    out.append(f'計算の失敗率は {rate(cur)}（{unit} {rate(prev)}）、上限による拒否は {num(s["api_limited"])}件（{unit} {num(p["api_limited"])}件）です。')
+    mobile=lambda r:share(r['devices'].get('mobile',0)+r['devices'].get('tablet',0),sum(r['devices'].values()))
+    back=lambda r:share(r['returns'].get('returning',0),sum(r['returns'].values()))
+    if sum(cur['returns'].values()):
+        out.append(f'スマートフォン・タブレットからの訪問は {mobile(cur)}（{unit} {mobile(prev)}）、再訪の割合は {back(cur)}（{unit} {back(prev)}）です。')
+    elif sum(cur['devices'].values()):out.append(f'スマートフォン・タブレットからの訪問は {mobile(cur)}（{unit} {mobile(prev)}）です。')
+    return out
+
+
+def build(store,day,site='',kind='daily'):
+    """The report of one period as PDF bytes and a short text for the mail body.
+    `day` is a JST date (YYYY-MM-DD) in the period: the day itself, the last day of the week, or any day of the month."""
+    start,end=period(kind,datetime.fromisoformat(day).date())
+    pstart,pend=before(kind,start,end)
+    cur=fetch(store,start,end);prev=fetch(store,pstart,pend)
+    s=cur['summary'];p=prev['summary'];unit=UNIT[kind];n=(end-start).days+1
+    title=f'CHUCK アクセス解析 {KINDS[kind]} {label(kind,start,end)}'
     made=datetime.now(timezone.utc).astimezone(analytics.JST).strftime('%Y-%m-%d %H:%M JST')
 
     def header(page,number):
         page.rect(0,0,A4[0],6,ACCENT)
         page.text(MARGIN,MARGIN+4,title,15)
-        page.text(A4[0]-MARGIN,MARGIN+4,f'{site}  作成：{made}  {number}ページ'.strip(),7,MUTED,'right')
+        page.text(A4[0]-MARGIN,MARGIN-16,f'{site}  作成：{made}  {number}ページ'.strip(),7,MUTED,'right')
 
     doc=Layout(header)
-    doc.note(f'集計日：{day}（日本時間の0時〜24時）。公開サイトの利用状況で、管理サイトからのアクセスは含みません。'
+    span=f'{start.isoformat()}〜{end.isoformat()}' if n>1 else day
+    doc.note(f'集計期間：{span}（日本時間）。公開サイトの利用状況で、管理サイトからのアクセスは含みません。'
              '外部の解析サービスやCookieは使わず、日ごとの件数だけから作っています。')
+    if kind=='monthly':doc.note(f'{unit}比は1日平均で比べています（{pstart.isoformat()}〜{pend.isoformat()}）。')
+    elif kind=='weekly':doc.note(f'{unit}は {pstart.isoformat()}〜{pend.isoformat()} です。')
     doc.y+=4
-    # Summary tiles for the day, compared with the day before.
+    # Summary tiles, compared with the period before.
+    compare=(lambda now,was:change(now/n,was/max(1,(pend-pstart).days+1),unit)) if kind=='monthly' else (lambda now,was:change(now,was,unit))
     tiles=[('ページビュー','page_views'),('ユニーク訪問者','visitors'),('計算の実行回数','api_calls'),('上限で拒否','api_limited'),('計算の失敗','api_failed'),('ボット等（除外）','bots')]
     w=(A4[0]-2*MARGIN-5*8)/6;doc.need(62)
-    for i,(label,key) in enumerate(tiles):
+    for i,(name,key) in enumerate(tiles):
         x=MARGIN+i*(w+8)
         doc.page.rect(x,doc.y,w,54,(0.95,0.97,0.98));doc.page.rect(x,doc.y,2,54,ACCENT)
-        doc.page.text(x+8,doc.y+12,label,7,MUTED);doc.page.text(x+8,doc.y+32,num(s[key]),16)
-        doc.page.text(x+8,doc.y+46,change(s[key],p[key]),6.5,MUTED)
+        doc.page.text(x+8,doc.y+12,name,7,MUTED);doc.page.text(x+8,doc.y+32,num(s[key]),16)
+        doc.page.text(x+8,doc.y+46,compare(s[key],p[key]),6.5,MUTED)
     doc.y+=64
 
-    # 30 days: page views (bars) and unique visitors (dots).
-    doc.heading('直近30日の推移')
-    days=month['days'];h=120;doc.need(h+30)
-    left=MARGIN+28;plot_w=A4[0]-MARGIN-left;top_y=doc.y;peak=max([1]+[max(d['page_views'],d['visitors']) for d in days])
-    y=lambda v:top_y+h-h*v/peak
-    for v in (0,peak/2,peak):
-        doc.page.line(left,y(v),A4[0]-MARGIN,y(v));doc.page.text(left-4,y(v)+3,num(round(v)),6.5,MUTED,'right')
-    step=plot_w/len(days)
-    for i,d in enumerate(days):
-        x=left+i*step
-        if d['page_views']:doc.page.rect(x+step*.18,y(d['page_views']),step*.64,top_y+h-y(d['page_views']),ACCENT)
-        doc.page.circle(x+step/2,y(d['visitors']),1.8,RX)
-        if i%5==0 or i==len(days)-1:doc.page.text(x+step/2,top_y+h+10,d['day'][5:],6.5,MUTED,'center')
-    doc.y=top_y+h+16
-    doc.page.rect(MARGIN,doc.y,8,6,ACCENT);doc.page.text(MARGIN+11,doc.y+6,'ページビュー',7,MUTED)
-    doc.page.circle(MARGIN+78,doc.y+3,2.5,RX);doc.page.text(MARGIN+84,doc.y+6,'ユニーク訪問者',7,MUTED);doc.y+=16
-
-    def both(title_text,header,key,label=None,limit=8,first=260):
-        """One table with the day and the last 7 days side by side."""
+    def chart(title_text,points,every):
+        """Bars of page views and dots of unique visitors."""
         doc.heading(title_text)
-        d=one.get(key) or {};w7=week.get(key) or {}
-        keys=sorted(set(d)|set(w7),key=lambda k:(-w7.get(k,0),-d.get(k,0)))[:limit]
-        t1=sum(d.values());t7=sum(w7.values())
-        rows=[[(label(k) if callable(label) else (label or {}).get(k,k)),d.get(k,0),share(d.get(k,0),t1),w7.get(k,0),share(w7.get(k,0),t7)] for k in keys]
+        h=120;doc.need(h+30)
+        left=MARGIN+28;plot_w=A4[0]-MARGIN-left;top_y=doc.y;peak=max([1]+[max(pv,vis) for _,pv,vis in points])
+        y=lambda v:top_y+h-h*v/peak
+        for v in (0,peak/2,peak):
+            doc.page.line(left,y(v),A4[0]-MARGIN,y(v));doc.page.text(left-4,y(v)+3,num(round(v)),6.5,MUTED,'right')
+        step=plot_w/max(1,len(points))
+        for i,(name,pv,vis) in enumerate(points):
+            x=left+i*step
+            if pv:doc.page.rect(x+step*.18,y(pv),step*.64,top_y+h-y(pv),ACCENT)
+            doc.page.circle(x+step/2,y(vis),1.8,RX)
+            if i%every==0 or i==len(points)-1:doc.page.text(x+step/2,top_y+h+10,name,6.5,MUTED,'center')
+        doc.y=top_y+h+16
+        doc.page.rect(MARGIN,doc.y,8,6,ACCENT);doc.page.text(MARGIN+11,doc.y+6,'ページビュー',7,MUTED)
+        doc.page.circle(MARGIN+78,doc.y+3,2.5,RX);doc.page.text(MARGIN+84,doc.y+6,'ユニーク訪問者',7,MUTED);doc.y+=16
+
+    trend=[]
+    if kind=='daily':
+        week=fetch(store,end-timedelta(days=6),end)
+        month=store.report(30,end.isoformat())
+        chart('直近30日の推移',[(d['day'][5:],d['page_views'],d['visitors']) for d in month['days']],5)
+    else:
+        # The trend over the last 12 weeks or 12 months, then the days of this period.
+        first=end-timedelta(days=83) if kind=='weekly' else (start.replace(day=1)-timedelta(days=330)).replace(day=1)
+        history=store.report(min(analytics.MAX_DAYS,(end-first).days+1),end.isoformat())['days']
+        trend=series(history,kind)
+        doc.heading('傾向の分析')
+        for line in findings(kind,cur,prev,trend):doc.note('・'+line,8)
+        chart('直近12週の推移（週ごとの合計）' if kind=='weekly' else '直近12か月の推移（月ごとの合計）',trend,1 if kind=='weekly' else 1)
+        chart('日別の推移',[(d['day'][5:],d['page_views'],d['visitors']) for d in prev['days'][-7:]+cur['days']] if kind=='weekly' else
+              [(d['day'][5:],d['page_views'],d['visitors']) for d in cur['days']],1 if kind=='weekly' else 5)
+        # Main figures side by side with the period before.
+        doc.heading('主な指標')
+        rest=(A4[0]-2*MARGIN-160)/4
+        rows=[[name,s[key],p[key],pct(s[key]/n,p[key]/max(1,(pend-pstart).days+1)) if kind=='monthly' else pct(s[key],p[key]),f'{s[key]/n:.1f}'] for name,key in tiles]
+        doc.table(['指標','今期',unit,'増減','1日平均'],rows,[160]+[rest]*4)
+
+    def both(title_text,header,key,name=None,limit=8,first=260):
+        """One table with this period and, for comparison, the last 7 days (daily) or the period before."""
+        doc.heading(title_text)
+        d=cur.get(key) or {};other=(week if kind=='daily' else prev).get(key) or {}
+        keys=sorted(set(d)|set(other),key=lambda k:(-d.get(k,0),-other.get(k,0)) if kind!='daily' else (-other.get(k,0),-d.get(k,0)))[:limit]
+        t1=sum(d.values());t2=sum(other.values())
+        show=lambda k:name(k) if callable(name) else (name or {}).get(k,k)
+        if kind=='daily':
+            rows=[[show(k),d.get(k,0),share(d.get(k,0),t1),other.get(k,0),share(other.get(k,0),t2)] for k in keys];heads=[header,day[5:],'割合','7日間','割合']
+        else:
+            rows=[[show(k),d.get(k,0),share(d.get(k,0),t1),other.get(k,0),pct(d.get(k,0),other.get(k,0)) if other.get(k,0) else ('新規' if d.get(k,0) else '—')] for k in keys]
+            heads=[header,'今期','割合',unit,'増減']
         rest=(A4[0]-2*MARGIN-first)/4
-        doc.table([header,f'{day[5:]}','割合','7日間','割合'],rows,[first,rest,rest,rest,rest])
+        doc.table(heads,rows,[first,rest,rest,rest,rest])
 
     both('アクセスの経路','流入経路','sources_grouped')
-    both('リンク元のサイト','サイト','sources_sites')
+    both('リンク元のサイト','サイト','sources_sites',limit=8 if kind=='daily' else 12)
     both('キャンペーン','キャンペーン名','campaigns',limit=6)
     both('機能別の利用（開いた回数）','機能','features',FEATURES,limit=13)
-    # Calculations of the day with their outcome.
+    # Calculations of the period with their outcome.
     doc.heading('計算の利用回数')
     rows=[]
-    for k in sorted(set(one['api'])|set(one['limited']),key=lambda k:-one['api'].get(k,0)):
-        done=one['api'].get(k,0)-one['failed'].get(k,0)-one['busy'].get(k,0)
-        avg=one['api_ms'].get(k);avg='—' if not done or avg is None else (f'{avg/done:.0f} ms' if avg/done<1000 else f'{avg/done/1000:.1f} s')
-        rows.append([API.get(k,k),one['api'].get(k,0),one['limited'].get(k,0),one['failed'].get(k,0),one['busy'].get(k,0),avg])
+    for k in sorted(set(cur['api'])|set(cur['limited']),key=lambda k:-cur['api'].get(k,0)):
+        done=cur['api'].get(k,0)-cur['failed'].get(k,0)-cur['busy'].get(k,0)
+        avg=cur['api_ms'].get(k);avg='—' if not done or avg is None else (f'{avg/done:.0f} ms' if avg/done<1000 else f'{avg/done/1000:.1f} s')
+        rows.append([API.get(k,k),cur['api'].get(k,0),cur['limited'].get(k,0),cur['failed'].get(k,0),cur['busy'].get(k,0),avg])
     rest=(A4[0]-2*MARGIN-200)/5
     doc.table(['計算の種類','実行回数','上限で拒否','失敗','混雑','平均時間'],rows,[200]+[rest]*5)
     both('ページ別の表示回数','ページ','pages',PAGES)
-    both('国・地域別の訪問者','国・地域','countries',lambda k:'不明' if k=='--' else k)
+    both('国・地域別の訪問者','国・地域','countries',lambda k:'不明' if k=='--' else k,limit=8 if kind=='daily' else 15)
     both('表示言語','表示言語','languages')
     both('言語の切り替え','切り替え前→切り替え後','switches',lambda k:k.replace('>',' → '))
     both('端末','端末','devices',DEVICES)
@@ -281,27 +438,28 @@ def build(store,day,site=''):
     both('OS','OS','systems',lambda k:'その他' if k=='other' else k)
     both('新規と再訪','区分','returns',RETURNS)
 
-    # Weekday by hour over the last 7 days.
-    doc.heading('曜日・時間帯（直近7日間のページビュー）')
-    hours=week['page_hours'];peak=max([1]+list(hours.values()));cell=(A4[0]-2*MARGIN-24)/24;doc.need(8*13+10)
+    # Weekday by hour: the last 7 days for a daily report, the whole period otherwise.
+    doc.heading('曜日・時間帯（直近7日間のページビュー）' if kind=='daily' else '曜日・時間帯（期間中のページビュー）')
+    hours=(week if kind=='daily' else cur)['page_hours'];peak=max([1]+list(hours.values()));cell=(A4[0]-2*MARGIN-24)/24;doc.need(8*13+10)
     for hour in range(24):doc.page.text(MARGIN+24+hour*cell+cell/2,doc.y+8,str(hour),6,MUTED,'center')
     doc.y+=11
     for wd in range(7):
         doc.page.text(MARGIN+8,doc.y+8,WEEKDAYS[wd],7,MUTED,'center')
         for hour in range(24):
-            n=hours.get(f'{wd}-{hour:02d}',0);f=n/peak
-            rgb=tuple(a+(b-a)*(0.15+0.85*f) for a,b in zip((0.93,0.95,0.96),ACCENT)) if n else (0.96,0.97,0.98)
+            v=hours.get(f'{wd}-{hour:02d}',0);f=v/peak
+            rgb=tuple(a+(b-a)*(0.15+0.85*f) for a,b in zip((0.93,0.95,0.96),ACCENT)) if v else (0.96,0.97,0.98)
             doc.page.rect(MARGIN+24+hour*cell+0.5,doc.y,cell-1,11,rgb)
-            if n:doc.page.text(MARGIN+24+hour*cell+cell/2,doc.y+8,num(n),5.5,INK,'center')
+            if v:doc.page.text(MARGIN+24+hour*cell+cell/2,doc.y+8,num(v),5.5,INK,'center')
         doc.y+=12.5
     doc.y+=6
     doc.note('経路はリンク元のドメイン名だけ、端末・ブラウザ・OSはUser-Agentの大まかな分類だけを保存しています。'
              '国・地域はDB-IPのIP to Country Lite（CC BY 4.0）で判定しています。IP Geolocation by DB-IP（https://db-ip.com）。')
     body=[title,'',
-          f'ページビュー：{num(s["page_views"])}（{change(s["page_views"],p["page_views"])}）',
-          f'ユニーク訪問者：{num(s["visitors"])}（{change(s["visitors"],p["visitors"])}）',
-          f'計算の実行回数：{num(s["api_calls"])}（上限で拒否 {num(s["api_limited"])}、失敗 {num(s["api_failed"])}）',
-          '','詳しくは添付のPDFを、最新の数値は管理サイトのアクセス解析を見てください。']
+          f'ページビュー：{num(s["page_views"])}（{compare(s["page_views"],p["page_views"])}）',
+          f'ユニーク訪問者：{num(s["visitors"])}（{compare(s["visitors"],p["visitors"])}）',
+          f'計算の実行回数：{num(s["api_calls"])}（上限で拒否 {num(s["api_limited"])}、失敗 {num(s["api_failed"])}）']
+    if kind!='daily':body+=['','傾向の分析']+['・'+line for line in findings(kind,cur,prev,trend)]
+    body+=['','詳しくは添付のPDFを、最新の数値は管理サイトのアクセス解析を見てください。']
     return pdf(doc.pages,title),'\n'.join(body)+'\n'
 
 
@@ -347,7 +505,7 @@ def send(cfg,subject,text,attachment,filename):
 
 
 class Reports:
-    """Builds and mails the daily report once per JST day, and remembers what was sent."""
+    """Builds and mails the daily, weekly (Sundays) and monthly (1st) reports once each, and remembers what was sent."""
     RETRY_SECONDS=1800
     MAX_TRIES=5
 
@@ -357,56 +515,74 @@ class Reports:
 
     def connection(self):
         c=self.connect()
-        with c:c.execute('CREATE TABLE IF NOT EXISTS analytics_reports (day TEXT PRIMARY KEY, sent_at TEXT, tries INTEGER NOT NULL, tried_at TEXT NOT NULL, error TEXT)')
+        with c:
+            c.execute('CREATE TABLE IF NOT EXISTS analytics_mail (kind TEXT NOT NULL, day TEXT NOT NULL, sent_at TEXT, tries INTEGER NOT NULL, tried_at TEXT NOT NULL, error TEXT, PRIMARY KEY (kind,day))')
+            # Daily reports sent before weekly and monthly ones existed.
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='analytics_reports'").fetchone():
+                c.execute("INSERT OR IGNORE INTO analytics_mail SELECT 'daily',day,sent_at,tries,tried_at,error FROM analytics_reports")
+                c.execute('DROP TABLE analytics_reports')
         return closing(c)
 
-    def pdf(self,day):
-        cfg=settings()
-        return build(self.store,day,cfg['site'])
+    def today(self):
+        return self.clock().astimezone(analytics.JST).date()
+
+    def end(self,kind,value=''):
+        """The last day of the report asked for: of the given date's period, or the latest finished one. None if the date is invalid."""
+        if kind not in KINDS:return None
+        if not value:return latest(kind,self.today())
+        try:day=datetime.strptime(value,'%Y-%m-%d').date()
+        except ValueError:return None
+        return period(kind,day)[1]
+
+    def pdf(self,kind,day):
+        return build(self.store,day.isoformat(),settings()['site'],kind)
 
     def due(self):
-        """The JST day whose report should go out now, or None."""
+        """(kind, last day) of the reports that should go out now."""
         cfg=settings();now=self.clock()
-        if not configured(cfg) or now.hour<cfg['hour']:return None
-        # At 00:00Z the JST day that has just ended is yesterday in JST.
-        day=(now.astimezone(analytics.JST).date()-timedelta(days=1)).isoformat()
-        with self.connection() as c:row=c.execute('SELECT sent_at,tries,tried_at FROM analytics_reports WHERE day=?',(day,)).fetchone()
-        if row and (row[0] or row[1]>=self.MAX_TRIES):return None
-        if row and (now-datetime.fromisoformat(row[2])).total_seconds()<self.RETRY_SECONDS:return None
-        return day
+        if not configured(cfg) or now.hour<cfg['hour']:return []
+        today=self.today();out=[]
+        with self.connection() as c:
+            for kind in due_kinds(today):
+                day=latest(kind,today).isoformat()
+                row=c.execute('SELECT sent_at,tries,tried_at FROM analytics_mail WHERE kind=? AND day=?',(kind,day)).fetchone()
+                if row and (row[0] or row[1]>=self.MAX_TRIES):continue
+                if row and (now-datetime.fromisoformat(row[2])).total_seconds()<self.RETRY_SECONDS:continue
+                out.append((kind,day))
+        return out
 
-    def run(self,day,test=False):
-        """Build and send the report of one day; returns an error message or None."""
+    def run(self,kind,day,test=False):
+        """Build and send one report; returns an error message or None."""
         cfg=settings()
         if not configured(cfg):return '送信先またはSMTPサーバーが設定されていません'
         with self.lock:
             try:
-                document,text=build(self.store,day,cfg['site'])
-                subject=f'{"【テスト】" if test else ""}CHUCK アクセス解析 日報 {day}'
-                self.sender(cfg,subject,text,document,f'chuck-analytics-{day}.pdf')
+                start,end=period(kind,datetime.fromisoformat(day).date())
+                document,text=build(self.store,day,cfg['site'],kind)
+                subject=('【テスト】' if test else '')+f'CHUCK アクセス解析 {KINDS[kind]} {label(kind,start,end)}'
+                self.sender(cfg,subject,text,document,f'chuck-analytics-{kind}-{end.isoformat()}.pdf')
                 error=None
             except Exception as e:
                 print('analytics report:',type(e).__name__,e,flush=True)
-                error='日報を送信できませんでした（'+type(e).__name__+'）'
+                error=f'{KINDS[kind]}を送信できませんでした（{type(e).__name__}）'
             if test:return error
             now=self.clock().isoformat()
             with self.connection() as c,c:
-                c.execute('INSERT INTO analytics_reports VALUES (?,?,1,?,?) ON CONFLICT (day) DO UPDATE SET sent_at=excluded.sent_at,tries=tries+1,tried_at=excluded.tried_at,error=excluded.error',
-                          (day,None if error else now,now,error))
+                c.execute('INSERT INTO analytics_mail VALUES (?,?,?,1,?,?) ON CONFLICT (kind,day) DO UPDATE SET sent_at=excluded.sent_at,tries=tries+1,tried_at=excluded.tried_at,error=excluded.error',
+                          (kind,day,None if error else now,now,error))
             return error
 
     def status(self):
         cfg=settings()
         with self.connection() as c:
-            rows=c.execute('SELECT day,sent_at,tries,error FROM analytics_reports ORDER BY day DESC LIMIT 7').fetchall()
+            rows=c.execute('SELECT kind,day,sent_at,tries,error FROM analytics_mail ORDER BY tried_at DESC LIMIT 10').fetchall()
         return dict(configured=configured(cfg),recipients=len(cfg['to']),hour_utc=cfg['hour'],
-                    history=[dict(day=d,sent_at=s,tries=t,error=e) for d,s,t,e in rows])
+                    history=[dict(kind=k,day=d,sent_at=s,tries=t,error=e) for k,d,s,t,e in rows])
 
     def loop(self):
         while True:
             try:
-                day=self.due()
-                if day:self.run(day)
+                for kind,day in self.due():self.run(kind,day)
             except Exception as e:
                 print('analytics report:',type(e).__name__,e,flush=True)
             time.sleep(60)

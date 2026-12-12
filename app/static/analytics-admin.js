@@ -147,20 +147,22 @@
  select.onchange=load;load();
  // Daily report by mail: settings state, recent sends, a PDF preview and a test send.
  const reportState=document.getElementById('report-state');
+ const KINDS={daily:'日報',weekly:'週報',monthly:'月報'},reportKind=document.getElementById('report-kind');
+ reportKind.onchange=()=>{document.getElementById('report-pdf').href='/api/admin/analytics-report.pdf?kind='+encodeURIComponent(reportKind.value);};
  async function reportStatus(){
   try{
    const r=await fetch('/api/admin/analytics-report'),v=await r.json();if(!r.ok)throw Error(v.error||'失敗しました');
    const utc=String(v.hour_utc).padStart(2,'0'),jst=String((v.hour_utc+9)%24).padStart(2,'0');
    reportState.textContent=v.configured?`送信先 ${v.recipients}件、毎日 ${utc}:00Z（日本時間 ${jst}:00）に送信します。`:'送信先またはSMTPサーバーが設定されていないため、送信していません。PDFのダウンロードはできます。';
    document.getElementById('report-test').disabled=!v.configured;
-   table(document.getElementById('report-history'),['集計日','送信時刻','試行回数','エラー'],
-    v.history.map(h=>[h.day,h.sent_at?when(h.sent_at):'未送信',h.tries,h.error||'—']));
+   table(document.getElementById('report-history'),['種類','集計期間の最終日','送信時刻','試行回数','エラー'],
+    v.history.map(h=>[KINDS[h.kind]||h.kind,h.day,h.sent_at?when(h.sent_at):'未送信',h.tries,h.error||'—']));
   }catch(e){reportState.textContent=e.message;}
  }
  const when=iso=>new Date(iso).toLocaleString('sv-SE',{timeZone:'Asia/Tokyo'}).slice(0,16)+' JST';
  document.getElementById('report-test').onclick=async e=>{
   e.target.disabled=true;say('送信中…');
-  try{const r=await fetch('/api/admin/analytics-report/send',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),v=await r.json().catch(()=>({}));
+  try{const r=await fetch('/api/admin/analytics-report/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:reportKind.value})}),v=await r.json().catch(()=>({}));
    if(!r.ok)throw Error(v.error||'失敗しました');say('テスト送信しました');}
   catch(err){say(err.message,true);}
   finally{e.target.disabled=false;reportStatus();}

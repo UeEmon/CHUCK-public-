@@ -12,7 +12,7 @@ services:
       CHUCK_RESULT_RETENTION_DAYS: "${CHUCK_RESULT_RETENTION_DAYS:-30}"
       CHUCK_MAX_RESULTS: "${CHUCK_MAX_RESULTS:-20000}"
       CHUCK_ANALYTICS_RETENTION_DAYS: "${CHUCK_ANALYTICS_RETENTION_DAYS:-400}"
-      # Daily access analytics report (PDF) by mail. Nothing is sent until CHUCK_REPORT_TO and CHUCK_SMTP_HOST are set.
+      # Access analytics reports (PDF) by mail: daily, weekly on Sundays, monthly on the 1st. Nothing is sent until CHUCK_REPORT_TO and CHUCK_SMTP_HOST are set.
       CHUCK_REPORT_TO: "${CHUCK_REPORT_TO:-}"
       CHUCK_REPORT_HOUR_UTC: "${CHUCK_REPORT_HOUR_UTC:-0}"
       CHUCK_REPORT_SITE: "${CHUCK_REPORT_SITE:-}"

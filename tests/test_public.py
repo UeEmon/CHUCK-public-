@@ -278,6 +278,10 @@ class PublicModeTests(unittest.TestCase):
         self.assertEqual(status,200);self.assertTrue(body.startswith(b'%PDF'))
         self.assertEqual(self.request('/api/admin/analytics-report.pdf?day=12/01',admin=True)[0],400)
         self.assertEqual(self.request('/api/admin/analytics-report.pdf',admin=True)[0],200)
+        for kind in ('weekly','monthly'):
+            status,body=self.request(f'/api/admin/analytics-report.pdf?kind={kind}',admin=True)
+            self.assertEqual(status,200);self.assertTrue(body.startswith(b'%PDF'))
+        self.assertEqual(self.request('/api/admin/analytics-report.pdf?kind=yearly',admin=True)[0],400)
         with unittest.mock.patch.dict(os.environ,{'CHUCK_REPORT_TO':'','CHUCK_SMTP_HOST':''}):
             status,body=self.request('/api/admin/analytics-report',admin=True)
             self.assertEqual((status,json.loads(body)['configured']),(200,False))
