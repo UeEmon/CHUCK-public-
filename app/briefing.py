@@ -77,8 +77,9 @@ CORE_TOKENS = ('date', 'r_now', 's_now', 'g_now', 'kp_max24', 'd1_kp', 'd1_r12',
 PROMPT_VERSION = 'briefing-2026-11-10.1'
 TRANSLATE_BATCH = 4
 REVIEW_TRIES = 2
-KEEP_DAYS = 14
-PUBLISHED_KEEP_DAYS = 30
+# Everything the briefing stores (published videos, runs and the AI cache) is kept for one week.
+KEEP_DAYS = 7
+PUBLISHED_KEEP_DAYS = 7
 OBSERVATION_HOURS = 24
 FREEZE = timedelta(hours=2, minutes=30)
 DEADLINE = timedelta(hours=3)
@@ -1039,7 +1040,7 @@ def ffmpeg(*args, timeout=600):
 def normalized(raw, work, name):
     """Any WAV from a speech API as 48 kHz mono 16-bit PCM (some APIs send streaming WAV headers)."""
     source, target = work / (name + '.in.wav'), work / (name + '.wav')
-    source.write_bytes(raw)
+    source.write_bytes(ai.clean_wav(raw))
     ffmpeg('-i', str(source), '-ar', str(RATE), '-ac', '1', '-sample_fmt', 's16', str(target))
     with wave.open(str(target)) as w:
         return trimmed(w.readframes(w.getnframes()))
@@ -1253,7 +1254,7 @@ def sha(value):
 
 
 class Briefing:
-    """Runs the daily briefing in the public-data container and keeps the last two weeks of runs."""
+    """Runs the daily briefing in the public-data container and keeps one week of runs and published videos."""
 
     def __init__(self, data_dir, refresh=None, clock=None):
         self.data = Path(data_dir)

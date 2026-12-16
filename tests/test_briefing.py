@@ -1,7 +1,9 @@
 """Space weather daily briefing: UTC timetable, data gates, rights, per-step AI settings, metered usage and the MP4."""
 from datetime import date, datetime, timedelta, timezone
+import base64
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -169,6 +171,23 @@ class TimetableTests(unittest.TestCase):
             with patch.dict(os.environ, {'HF_BRIEFING_SCHEDULER_ENABLED': '1'}):
                 self.assertTrue(maker.due())
                 self.assertFalse(maker.due(datetime(2026, 11, 3, 1, 0, tzinfo=timezone.utc)))
+
+
+    def test_prune_keeps_one_week_of_published_videos_and_runs(self):
+        with tempfile.TemporaryDirectory() as d:
+            maker = b.Briefing(d)
+            root = maker.root
+            start = date(2026, 12, 1)
+            days = [(start + timedelta(days=i)).isoformat() for i in range(10)]
+            for day in days:
+                (root / 'published' / day).mkdir(parents=True)
+                (root / 'runs' / day / 'run').mkdir(parents=True)
+            (root / 'published' / (days[-1] + 'T12')).mkdir()
+            (root / 'published' / (days[2] + 'T12')).mkdir()
+            maker.prune()
+            self.assertEqual([p.name for p in maker.releases()],
+                             days[3:] + [days[-1] + 'T12'])
+            self.assertEqual(sorted(p.name for p in (root / 'runs').iterdir()), days[3:])
 
 
 class FactsTests(unittest.TestCase):
@@ -363,6 +382,36 @@ class SettingsTests(unittest.TestCase):
             self.assertTrue({'tts_en', 'tts_fr', 'tts_ko'} <= set(problems) and not {'tts_ja', 'tts_de'} & set(problems))
             snap = s.save({'revision': snap['revision'], 'languages': {'audio': ['en'], 'subtitles': ['en']}})
             self.assertNotIn('translate', snap['problems'])  # English only: nothing to translate
+
+    def test_a_whole_wav_file_from_gemini_speech_is_not_played_as_sound(self):
+        # Gemini can send a WAV file (header, sound, then a C2PA signature chunk) where raw 24 kHz PCM is expected.
+        import io, struct, wave
+        sound = b''.join(struct.pack('<h', int(8000 * math.sin(i / 9))) for i in range(4800))
+        inner = ai.pcm_wav(sound, 24000)
+        signature = b'C2PA' + struct.pack('<I', 7708) + bytes(range(256)) * 30 + b'\xff' * 28
+        inner = inner[:4] + struct.pack('<I', len(inner) - 8 + len(signature)) + inner[8:] + signature
+
+        def frames(raw):
+            with wave.open(io.BytesIO(raw)) as w:
+                return w.getframerate(), w.readframes(w.getnframes())
+
+        self.assertEqual(frames(ai.speech_wav(inner, 24000)), (24000, sound))
+        self.assertEqual(frames(ai.speech_wav(sound, 24000)), (24000, sound))  # raw PCM as documented
+        cached = ai.pcm_wav(inner, 24000)  # how such replies were stored before
+        self.assertEqual(frames(ai.clean_wav(cached)), (24000, sound))
+        plain = ai.pcm_wav(sound, 24000)
+        self.assertEqual(ai.clean_wav(plain), plain)
+        reply = json.dumps({'candidates': [{'content': {'parts': [{'inlineData': {'mimeType': 'audio/L16;codec=pcm;rate=24000',
+                                                                                    'data': base64.b64encode(inner).decode()}}]}}]}).encode()
+        cfg = {'provider': 'gemini', 'model': 'm-tts', 'voice': 'v', 'api_key': 'k'}
+        with patch.object(ai, 'post', return_value=(reply, {})):
+            audio, call = ai.speak(cfg, 'text', 'en')
+        self.assertEqual(frames(audio), (24000, sound))
+        self.assertEqual(call['audio_seconds'], 0.2)
+        if shutil.which('ffmpeg'):  # the 48 kHz track the video uses keeps no full-scale burst either
+            with tempfile.TemporaryDirectory() as d:
+                pcm = b.normalized(cached, Path(d), 'x')
+            self.assertLess(max(abs(x) for x in struct.unpack('<%dh' % (len(pcm) // 2), pcm)), 9000)
 
     def test_claude_and_ollama_have_no_speech(self):
         for cfg in ({'provider': 'claude', 'model': 'm', 'voice': 'v', 'api_key': 'k'}, {'provider': 'local', 'protocol': 'ollama', 'model': 'm', 'voice': 'v', 'api_key': ''}):

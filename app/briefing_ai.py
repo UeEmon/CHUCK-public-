@@ -524,14 +524,51 @@ def generate_json(cfg, system, user, schema, max_tokens=8000):
     return value, call
 
 
-def pcm_wav(pcm, rate=24000):
+def pcm_wav(pcm, rate=24000, channels=1, width=2):
     buffer = io.BytesIO()
     with wave.open(buffer, 'wb') as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
+        w.setnchannels(channels)
+        w.setsampwidth(width)
         w.setframerate(rate)
         w.writeframes(pcm)
     return buffer.getvalue()
+
+
+def wav_parts(raw):
+    """(channels, rate, bytes per sample, sound) of a PCM WAV file, read chunk by chunk, or None if raw is not one.
+    Only the data chunk is sound: other chunks, such as a C2PA signature after the data, are left out."""
+    if len(raw) < 12 or raw[:4] != b'RIFF' or raw[8:12] != b'WAVE':
+        return None
+    fmt, at = None, 12
+    while at + 8 <= len(raw):
+        name, size = raw[at:at + 4], int.from_bytes(raw[at + 4:at + 8], 'little')
+        body = raw[at + 8:at + 8 + size]  # a streaming header's size (0 or 0xFFFFFFFF) runs to the end
+        if name == b'fmt ' and len(body) >= 16 and int.from_bytes(body[:2], 'little') == 1:
+            fmt = (int.from_bytes(body[2:4], 'little'), int.from_bytes(body[4:8], 'little'), int.from_bytes(body[14:16], 'little') // 8)
+        elif name == b'data' and fmt:
+            if size in (0, 0xFFFFFFFF):
+                body = raw[at + 8:]
+            return fmt + (body[:len(body) // (fmt[0] * fmt[2]) * fmt[0] * fmt[2]],)
+        at += 8 + size + (size & 1)
+    return None
+
+
+def speech_wav(audio, rate=24000):
+    """The sound of a speech reply as a plain WAV. Gemini sends a whole WAV file (with a C2PA signature chunk after the
+    sound) where raw PCM is expected; wrapping that again would play its header and signature as a burst of noise."""
+    while True:
+        parts = wav_parts(audio)
+        if parts is None:
+            return pcm_wav(audio, rate)
+        channels, rate, width, audio = parts
+        if wav_parts(audio) is None:
+            return pcm_wav(audio, rate, channels, width)
+
+
+def clean_wav(raw):
+    """A stored speech WAV with any WAV file nested in its sound unwrapped (audio cached before the fix above)."""
+    parts = wav_parts(raw)
+    return speech_wav(parts[3], parts[1]) if parts and wav_parts(parts[3]) else raw
 
 
 def wav_seconds(raw):
@@ -571,7 +608,7 @@ def speak(cfg, text, language):
         body = json.loads(raw)
         part = body['candidates'][0]['content']['parts'][0]['inlineData']
         rate = re.search(r'rate=(\d+)', part.get('mimeType', ''))
-        audio = pcm_wav(base64.b64decode(part['data']), int(rate[1]) if rate else 24000)
+        audio = speech_wav(base64.b64decode(part['data']), int(rate[1]) if rate else 24000)
     except (ValueError, KeyError, IndexError, TypeError):
         raise AIError('音声合成の応答を読み取れませんでした') from None
     return audio, record(cfg, started, body, headers, 'speech', extra | {'audio_seconds': round(wav_seconds(audio), 2)})

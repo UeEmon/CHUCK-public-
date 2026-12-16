@@ -23,7 +23,7 @@ CHUCK本体の画面・API・計算には影響しません。CHUCKの「宇宙�
 | `run_log.jsonl` | 状態の推移（FETCHING → FROZEN → GENERATING_SCRIPT → TRANSLATING → QA → SYNTHESIZING_AUDIO → RENDERING → VALIDATING → READY_LOCAL / HOLD） |
 | `raw/` | 実行に使った提供元の応答そのもの（再現用） |
 
-保存先は `/data/briefing/runs/<対象日>/<実行ID>/` です。14日より古い実行とキャッシュは消します。同じ日に何度実行しても別の実行として残り、公開は行われないため二重公開は起きません（`idempotency_key` は日付ごとに1つ）。
+保存先は `/data/briefing/runs/<対象日>/<実行ID>/` です。7日より古い実行とキャッシュは消します。同じ日に何度実行しても別の実行として残り、公開は行われないため二重公開は起きません（`idempotency_key` は日付ごとに1つ）。
 
 ## 時刻の規則（UTC）
 
@@ -167,7 +167,7 @@ CHUCK本体の画面・API・計算には影響しません。CHUCKの「宇宙�
 
 - 公開先はCHUCKの「宇宙天気の実況・予報」タブだけです。YouTubeなど他のサービスへの配信・アップロードのコードはありません（`PUBLIC_DELIVERY_ENABLED` は常に無効）。
 - `AUTO_PUBLISH_ENABLED=1` のとき、**定時の自動作成（スケジューラーが始めた実データの実行）**が `RELEASE_POLICY` 以外の全検査に合格すると、`RELEASE_POLICY` も合格になり、結果は `PUBLISHED` です。管理画面から始めた実行、Mock、再現は公開しません。
-- 公開では、取得用コンテナのデータ領域の `briefing/published/<日付>/`（12:00 の版は `<日付>T12/`）に、音声ごとのMP4（`video_<言語>.mp4`。映像と音声は再エンコードせずにコピー）、選んだ言語のWebVTT字幕、説明（`meta.json`：日付、尺、使ったデータの出典、生成AIで書いた旨）を置きます。キー・費用・プロンプトは含みません。30日分を残します。
+- 公開では、取得用コンテナのデータ領域の `briefing/published/<日付>/`（12:00 の版は `<日付>T12/`）に、音声ごとのMP4（`video_<言語>.mp4`。映像と音声は再エンコードせずにコピー）、選んだ言語のWebVTT字幕、説明（`meta.json`：日付、尺、使ったデータの出典、生成AIで書いた旨）を置きます。キー・費用・プロンプトは含みません。1週間（7日分）を残します。12:00 の版もオンなら、その日付の版は両方残ります。古い日付は次の実行のときに消します。
 - CHUCKは取得用コンテナのBearer API（`/api/briefing/published`、`/api/briefing/published/<日付>/<ファイル>`）から読み、`/api/space-weather/briefing` で誰でも見られるようにします。動画は範囲指定（Range）に対応し、シークできます。
 - 公開した日は、その日の2回目の定時実行を行いません。管理画面の「CHUCKに公開中」の「取り下げる」で、CHUCKの画面からすぐ消せます（実行のファイルは残ります）。
 - 定時の自動作成は `HF_BRIEFING_SCHEDULER_ENABLED=1` のときだけ、当日00:00 UTC以降、必須データがそろった時点（遅くとも02:30）から03:00 UTCまでに、実データで1日2回まで試みます（そろったかの確認は回数に数えません）。既定はどちらも `0` です。
