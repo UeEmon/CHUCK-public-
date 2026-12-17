@@ -545,14 +545,22 @@ class RunTests(unittest.TestCase):
         self.assertEqual([json.loads(r[1]).get('previous_issues') for r in seen],
                          [None, ['Kp 3.33 matches the value. No issue there.']])
         seen.clear()
-        # Two failing answers hold the run, and the next run asks again instead of reusing a cached fail.
-        answers[:] = [{'verdict': 'fail', 'issues': ['x']}] * 2
+        # Confirmed issues get the spoken translations made again with those issues, then a fresh review; failing that
+        # too holds the run, and the next run asks again instead of reusing a cached fail.
+        answers[:] = [{'verdict': 'fail', 'issues': ['x']}] * 4
         maker2 = b.Briefing(self.tmp.name + '/again', clock=lambda: FREEZE)
         fetched_files(self.tmp.name + '/again')
         configure(maker2, 'gemini')
+        fake.requests.clear()
         with patch.object(ai, 'generate_json', generate), patch.object(ai, 'speak', fake.speak):
             qa = maker2.run('live', '2026-11-03')
             self.assertFalse(qa['quality_gates']['REVIEW_OK']['passed'])
+            self.assertEqual([c['step'] for c in qa['calls'][:8]],
+                             ['script', 'translate', 'translate', 'review', 'review', 'translate', 'review', 'review'])
+            again = [json.loads(r[2]) for r in fake.requests if r[0] == 'translate'][-1]
+            self.assertEqual((list(again['target_languages']), again['review_issues']), (['ja'], ['x']))
+            self.assertEqual(seen[-1][0], b.REVIEW_SYSTEM)
+            self.assertIsNone(json.loads(seen[-2][1]).get('previous_issues'))  # the revised text is reviewed afresh
             answers[:] = [{'verdict': 'pass', 'issues': []}]
             qa = maker2.run('live', '2026-11-03', now=FREEZE + timedelta(minutes=1))
         self.assertTrue(qa['quality_gates']['REVIEW_OK']['passed'])
