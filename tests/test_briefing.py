@@ -559,6 +559,8 @@ class RunTests(unittest.TestCase):
                              ['script', 'translate', 'translate', 'review', 'review', 'translate', 'review', 'review'])
             again = [json.loads(r[2]) for r in fake.requests if r[0] == 'translate'][-1]
             self.assertEqual((list(again['target_languages']), again['review_issues']), (['ja'], ['x']))
+            self.assertEqual(set(again['previous_translation']), {'ja'})  # the wording the issues name
+            self.assertEqual(set(again['previous_translation']['ja']), set(b.SEGMENTS))
             self.assertEqual(seen[-1][0], b.REVIEW_SYSTEM)
             self.assertIsNone(json.loads(seen[-2][1]).get('previous_issues'))  # the revised text is reviewed afresh
             answers[:] = [{'verdict': 'pass', 'issues': []}]
