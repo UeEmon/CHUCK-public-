@@ -314,7 +314,7 @@ def findings(kind,cur,prev,trend):
         direction='増加傾向' if rate>=0.03 else '減少傾向' if rate<=-0.03 else '横ばい'
         out.append(f'直近{len(values)}{steps}のページビューは{direction}です（1{steps}あたり平均の {"+" if rate>=0 else "−"}{abs(round(100*rate))}%）。')
     for title,key,name in (('リンク元のサイト','sources_sites',str),('キャンペーン','campaigns',str),('機能','features',lambda k:FEATURES.get(k,k)),
-                           ('国・地域','countries',lambda k:'不明' if k=='--' else k),('表示言語','languages',str),('ページ','pages',lambda k:PAGES.get(k,k))):
+                           ('国・地域','countries',lambda k:'不明' if k=='--' else k),('表示言語','languages',lambda k:'不明' if k=='--' else k),('ページ','pages',lambda k:PAGES.get(k,k))):
         up,down,new=movers(cur.get(key) or {},prev.get(key) or {},name)
         if up:out.append(f'{title}で増えたもの：'+'、'.join(up))
         if down:out.append(f'{title}で減ったもの：'+'、'.join(down))
@@ -424,14 +424,14 @@ def build(store,day,site='',kind='daily'):
     doc.heading('計算の利用回数')
     rows=[]
     for k in sorted(set(cur['api'])|set(cur['limited']),key=lambda k:-cur['api'].get(k,0)):
-        done=cur['api'].get(k,0)-cur['failed'].get(k,0)-cur['busy'].get(k,0)
+        done=cur['api'].get(k,0)-sum(cur[x].get(k,0) for x in ('failed','busy','invalid','cancelled'))
         avg=cur['api_ms'].get(k);avg='—' if not done or avg is None else (f'{avg/done:.0f} ms' if avg/done<1000 else f'{avg/done/1000:.1f} s')
-        rows.append([API.get(k,k),cur['api'].get(k,0),cur['limited'].get(k,0),cur['failed'].get(k,0),cur['busy'].get(k,0),avg])
-    rest=(A4[0]-2*MARGIN-200)/5
-    doc.table(['計算の種類','実行回数','上限で拒否','失敗','混雑','平均時間'],rows,[200]+[rest]*5)
+        rows.append([API.get(k,k),cur['api'].get(k,0),cur['limited'].get(k,0),cur['invalid'].get(k,0),cur['cancelled'].get(k,0),cur['busy'].get(k,0),cur['failed'].get(k,0),avg])
+    rest=(A4[0]-2*MARGIN-160)/7
+    doc.table(['計算の種類','実行回数','上限で拒否','入力エラー','中止','混雑','失敗','平均時間'],rows,[160]+[rest]*7)
     both('ページ別の表示回数','ページ','pages',PAGES)
     both('国・地域別の訪問者','国・地域','countries',lambda k:'不明' if k=='--' else k,limit=8 if kind=='daily' else 15)
-    both('表示言語','表示言語','languages')
+    both('表示言語','表示言語','languages',lambda k:'不明' if k=='--' else k)
     both('言語の切り替え','切り替え前→切り替え後','switches',lambda k:k.replace('>',' → '))
     both('端末','端末','devices',DEVICES)
     both('ブラウザ','ブラウザ','browsers',lambda k:'その他' if k=='other' else k)

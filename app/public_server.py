@@ -290,6 +290,11 @@ class PublicHandler(server.Handler):
     def count_page(self,path):
         ANALYTICS.page(path,self.client(),self.user_agent(),self.headers.get('Referer','')[:1024],self.headers.get('Host',''),urlparse(self.path).query[:1024])
 
+    def json(self,code,obj):
+        # Remembered so that the analytics can tell a calculation stopped by the visitor from a busy server.
+        self.cancelled=code==409 and isinstance(obj,dict) and obj.get('cancelled') is True
+        return super().json(code,obj)
+
     def send_response(self,code,message=None):
         # Remembered so that the analytics can tell a calculation's outcome.
         self.status=code
@@ -479,9 +484,9 @@ class PublicHandler(server.Handler):
                 ANALYTICS.add('limited',path,events=[('api_hour',analytics.slot(ANALYTICS.clock()),1)])
                 return self.json(429,{'error':f'計算回数の上限に達しました。約{(retry+59)//60}分後に再実行してください。'})
             self.rfile=io.BytesIO(body)
-            started=time.monotonic();self.status=None
+            started=time.monotonic();self.status=None;self.cancelled=False
             try:return super().do_POST()
-            finally:ANALYTICS.calculation(path,self.status or 500,time.monotonic()-started)
+            finally:ANALYTICS.calculation(path,self.status or 500,time.monotonic()-started,self.cancelled)
         return super().do_POST()
 
 

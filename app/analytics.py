@@ -43,14 +43,14 @@ FEATURES=('prediction','coverage','propagation-chart','diversity','mesh','annual
 SWITCHES=tuple(f'{a}>{b}' for a in LANGUAGES for b in LANGUAGES if a!=b)
 RETURNS=('new','returning')
 KINDS=('page','api','limited','lang','bot','country','feature','switch','pv_hour','api_hour','source','campaign',
-       'device','browser','os','return','failed','busy','api_ms')
+       'device','browser','os','return','failed','busy','api_ms','invalid','cancelled')
 HOST=re.compile(r'[a-z0-9.-]{1,80}')
 CAMPAIGN=re.compile(r'[A-Za-z0-9_.-]{1,40}')
 # Coarse families only, checked in order (Edge and Opera also say Chrome; Chrome also says Safari).
 BROWSERS=(('Edge',r'Edg(e|A|iOS)?/'),('Opera',r'OPR/|Opera'),('Samsung Internet',r'SamsungBrowser'),('Firefox',r'Firefox/|FxiOS'),
           ('Chrome',r'Chrome/|CriOS'),('Safari',r'Safari/'))
 SYSTEMS=(('iOS',r'iPhone|iPad|iPod'),('Android',r'Android'),('ChromeOS',r'CrOS'),('Windows',r'Windows'),('macOS',r'Mac OS X|Macintosh'),('Linux',r'Linux'))
-BOTS=re.compile(r'bot|crawl|spider|slurp|curl|wget|python-|httpclient|go-http|java/|headless|scrapy|monitor|uptime|preview',re.I)
+BOTS=re.compile(r'bot|crawl|spider|slurp|curl|wget|python-|httpclient|go-http|java/|headless|scrapy|monitor|uptime|preview|facebookexternalhit|whatsapp|embedly|iframely|vkshare|lighthouse|ptst/|validator|fetcher|okhttp|axios|node-fetch|undici',re.I)
 MAX_DAYS=400
 
 
@@ -142,11 +142,13 @@ class Analytics:
         except Exception as e:
             print('analytics:',type(e).__name__,e,flush=True)
 
-    def calculation(self,path,status,seconds):
-        """The outcome of a calculation that the limit let through."""
+    def calculation(self,path,status,seconds,cancelled=False):
+        """The outcome of a calculation that the limit let through: done, refused input (400), stopped by the visitor,
+        busy with another calculation (409), or failed (any other status)."""
         events=[('api_hour',slot(self.clock()),1)]
         if status==200:events.append(('api_ms',path,max(0,round(seconds*1000))))
-        elif status==409:events.append(('busy',path,1))
+        elif status==400:events.append(('invalid',path,1))
+        elif status==409:events.append(('cancelled' if cancelled else 'busy',path,1))
         else:events.append(('failed',path,1))
         self.add('api',path,events=events)
 
@@ -210,10 +212,14 @@ class Analytics:
             if kind in field:daily[day][field[kind]]+=count
         for day,n in visitors.items():
             if day in daily:daily[day]['visitors']=n
+        # The language comes from the app's script after the page has loaded, so a view of the app whose script never ran
+        # (left at once, no JavaScript, a link preview) has none: counted as unknown so that languages add up to the app's page views.
+        missing=totals['page'].get('/',0)-sum(totals['lang'].values())
+        if missing>0:totals['lang']['--']=missing
         rows=[dict(day=d,**v) for d,v in daily.items()]
         summary=self.summary([c for c in counts if c[0] in daily],{d:n for d,n in visitors.items() if d in daily})
         return dict(start=start,end=end.date().isoformat(),days=rows,summary=summary,previous=before,previous_start=previous,
-                    pages=totals['page'],api=totals['api'],limited=totals['limited'],failed=totals['failed'],busy=totals['busy'],api_ms=totals['api_ms'],
+                    pages=totals['page'],api=totals['api'],limited=totals['limited'],failed=totals['failed'],busy=totals['busy'],invalid=totals['invalid'],cancelled=totals['cancelled'],api_ms=totals['api_ms'],
                     languages=totals['lang'],countries=totals['country'],features=totals['feature'],switches=totals['switch'],
                     page_hours=totals['pv_hour'],api_hours=totals['api_hour'],sources=totals['source'],campaigns=totals['campaign'],
                     devices=totals['device'],browsers=totals['browser'],systems=totals['os'],returns=totals['return'],

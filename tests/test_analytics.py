@@ -31,7 +31,9 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual((first['page_views'],first['visitors'],first['api_calls'],first['api_limited']),(3,2,1,1))
         self.assertEqual((second['page_views'],second['visitors']),(1,1))
         self.assertEqual(r['pages'],{'/':3,'/catalog.html':1})
-        self.assertEqual((r['api'],r['limited'],r['languages']),({'/api/predict':1},{'/api/mesh':1},{'en':1}))
+        # Two views of the app sent no language (their script never ran): counted as unknown, so the languages add up to the app's page views.
+        self.assertEqual((r['api'],r['limited'],r['languages']),({'/api/predict':1},{'/api/mesh':1},{'en':1,'--':2}))
+        self.assertEqual(sum(r['languages'].values()),r['pages']['/'])
         self.assertEqual(r['summary']['visitors'],3)
         today=self.store.report(1)  # 「本日」
         self.assertEqual(([d['day'] for d in today['days']],today['summary']['page_views'],today['summary']['visitors']),(['2026-12-05'],1,1))
@@ -46,10 +48,12 @@ class AnalyticsTests(unittest.TestCase):
         self.assertNotIn('203.0.113.7',dump);self.assertNotIn('605.1.15',dump)  # only the browser family is kept
 
     def test_bots_are_counted_apart(self):
-        for agent in ('','curl/8.0','Googlebot/2.1','Python-urllib/3.12'):self.store.page('/','192.0.2.1',agent)
+        # Link previews fetch the page without running its script.
+        agents=('','curl/8.0','Googlebot/2.1','Python-urllib/3.12','facebookexternalhit/1.1','WhatsApp/2.23.20.0','Chrome-Lighthouse')
+        for agent in agents:self.store.page('/','192.0.2.1',agent)
         self.store.add('api','/api/predict',user_agent='curl/8.0')
         r=self.store.report(1)
-        self.assertEqual((r['summary']['page_views'],r['summary']['visitors'],r['summary']['bots'],r['summary']['api_calls']),(0,0,4,1))
+        self.assertEqual((r['summary']['page_views'],r['summary']['visitors'],r['summary']['bots'],r['summary']['api_calls']),(0,0,len(agents),1))
 
     def test_old_days_are_deleted(self):
         self.now=datetime(2026,10,1,3,0,tzinfo=timezone.utc)
@@ -108,14 +112,16 @@ class AnalyticsTests(unittest.TestCase):
     def test_calculation_outcomes_and_previous_period(self):
         self.store.calculation('/api/predict',200,1.5);self.store.calculation('/api/predict',200,0.5)
         self.store.calculation('/api/predict',400,0.1);self.store.calculation('/api/mesh',409,0)
+        self.store.calculation('/api/mesh',409,3,cancelled=True);self.store.calculation('/api/mesh',503,1)
         r=self.store.report(1)
-        self.assertEqual((r['api'],r['api_ms'],r['failed'],r['busy']),({'/api/predict':3,'/api/mesh':1},{'/api/predict':2000},{'/api/predict':1},{'/api/mesh':1}))
-        self.assertEqual((r['summary']['api_calls'],r['summary']['api_failed'],r['summary']['api_busy']),(4,1,1))
-        self.assertEqual(r['api_hours'],{'4-12':4})
+        self.assertEqual((r['api'],r['api_ms'],r['invalid'],r['cancelled'],r['busy'],r['failed']),
+                         ({'/api/predict':3,'/api/mesh':3},{'/api/predict':2000},{'/api/predict':1},{'/api/mesh':1},{'/api/mesh':1},{'/api/mesh':1}))
+        self.assertEqual((r['summary']['api_calls'],r['summary']['api_failed'],r['summary']['api_busy']),(6,1,1))
+        self.assertEqual(r['api_hours'],{'4-12':6})
         self.now=datetime(2026,12,5,3,0,tzinfo=timezone.utc)
         self.store.page('/','192.0.2.1',BROWSER)
         r=self.store.report(1)
-        self.assertEqual((r['previous_start'],r['previous']['api_calls'],r['summary']['api_calls'],r['summary']['page_views']),('2026-12-04',4,0,1))
+        self.assertEqual((r['previous_start'],r['previous']['api_calls'],r['summary']['api_calls'],r['summary']['page_views']),('2026-12-04',6,0,1))
         lines=self.store.csv(2).splitlines()
         self.assertEqual(lines[0],'day,kind,key,count')
         self.assertIn('2026-12-04,api_ms,/api/predict,2000',lines);self.assertIn('2026-12-05,visitors,,1',lines)

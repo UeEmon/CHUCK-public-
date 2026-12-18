@@ -232,7 +232,7 @@ class PublicModeTests(unittest.TestCase):
         self.assertEqual(self.browser('/api/predict',dict(tx_lat='north'))[0],400)
         for _ in range(50): # the calculation is counted just after the response is sent
             after=report()
-            if after['failed'].get('/api/predict',0)>before['failed'].get('/api/predict',0):break
+            if after['invalid'].get('/api/predict',0)>before['invalid'].get('/api/predict',0):break
             time.sleep(.05)
         delta=lambda key:after['summary'][key]-before['summary'][key]
         self.assertEqual((delta('page_views'),after['pages'].get('/',0)-before['pages'].get('/',0)),(4,2))
@@ -243,7 +243,7 @@ class PublicModeTests(unittest.TestCase):
         self.assertEqual(after['campaigns'].get('pamphlet',0)-before['campaigns'].get('pamphlet',0),1)
         self.assertEqual(after['returns'].get('returning',0)-before['returns'].get('returning',0),1)
         self.assertIn('previous',after)
-        self.assertEqual(after['failed'].get('/api/predict',0)-before['failed'].get('/api/predict',0),1)
+        self.assertEqual(after['invalid'].get('/api/predict',0)-before['invalid'].get('/api/predict',0),1)
         status,body=self.request('/api/admin/analytics.csv?days=7',admin=True)
         self.assertEqual(status,200);self.assertTrue(body.decode('utf-8-sig').startswith('day,kind,key,count'))
         self.assertEqual(self.request('/api/admin/analytics.csv?days=7')[0],403)

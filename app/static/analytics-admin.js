@@ -117,14 +117,14 @@
     .filter(row=>row[1]||typeof row[2]==='number'&&(row[2]||row[3])).sort((a,b)=>b[1]-a[1]));
   countries(r);
   const kinds=[...new Set([...Object.keys(API),...Object.keys(r.api),...Object.keys(r.limited)])].filter(k=>r.api[k]||r.limited[k]);
-  const average=k=>{const done=(r.api[k]||0)-(r.failed[k]||0)-(r.busy[k]||0);return done>0&&r.api_ms[k]!==undefined?seconds(r.api_ms[k]/done):'—';};
-  table(document.getElementById('analytics-api'),['計算の種類','実行回数','上限で拒否','失敗','混雑','平均時間'],
-   kinds.sort((a,b)=>(r.api[b]||0)-(r.api[a]||0)).map(k=>[API[k]||k,r.api[k]||0,r.limited[k]||0,r.failed[k]||0,r.busy[k]||0,average(k)]));
+  const average=k=>{const done=(r.api[k]||0)-(r.failed[k]||0)-(r.busy[k]||0)-(r.invalid?.[k]||0)-(r.cancelled?.[k]||0);return done>0&&r.api_ms[k]!==undefined?seconds(r.api_ms[k]/done):'—';};
+  table(document.getElementById('analytics-api'),['計算の種類','実行回数','上限で拒否','入力エラー','中止','混雑','失敗','平均時間'],
+   kinds.sort((a,b)=>(r.api[b]||0)-(r.api[a]||0)).map(k=>[API[k]||k,r.api[k]||0,r.limited[k]||0,r.invalid?.[k]||0,r.cancelled?.[k]||0,r.busy[k]||0,r.failed[k]||0,average(k)]));
   sources(r);hours(r);devices(r);
   table(document.getElementById('analytics-pages'),['ページ','表示回数','割合'],
    share(Object.entries(r.pages).sort((a,b)=>b[1]-a[1]),r.summary.page_views).map(([k,n,p])=>[PAGES[k]||k,n,p]));
   const languages=Object.entries(r.languages).sort((a,b)=>b[1]-a[1]),total=languages.reduce((s,[,n])=>s+n,0);
-  table(document.getElementById('analytics-languages'),['表示言語','回数','割合'],share(languages,total).map(([k,n,p])=>Object.assign([LANGUAGES[k]||k,n,p],{native:true})));
+  table(document.getElementById('analytics-languages'),['表示言語','回数','割合'],share(languages,total).map(([k,n,p])=>Object.assign([k==='--'?'不明':LANGUAGES[k]||k,n,p],{native:k!=='--'})));
   const switches=Object.entries(r.switches||{}).sort((a,b)=>b[1]-a[1]),switched=switches.reduce((s,[,n])=>s+n,0),name=k=>LANGUAGES[k]||k;
   table(document.getElementById('analytics-switches'),['切り替え前','切り替え後','回数','割合'],
    share(switches,switched).map(([k,n,p])=>{const [from,to]=k.split('>');return Object.assign([name(from),name(to),n,p],{native:2});}));
