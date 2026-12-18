@@ -18,6 +18,7 @@ CHUCK本体の画面・API・計算には影響しません。CHUCKの「宇宙�
 | `sources_manifest.json` | データごとのURL、取得時刻、SHA-256、観測時刻・有効時刻、必須/任意、欠測・陳腐化・権利の状態 |
 | `rights_manifest.json` | データ・図表ごとの `license_id`、根拠URL、公開・外部AI送信の可否、出典表示、確認状態 |
 | `qa_report.json` | 品質ゲートの結果、`release_state`（`READY_LOCAL` か `HOLD`）、保留の理由、`published: false` |
+| `failure.json` | 生成AIの工程で止まった実行だけ：止まった工程、エラー、それまでの呼び出しと実測の使用量（失敗した呼び出しにも料金がかかることがあるため）。管理画面の履歴には `FAILED` として出ます。エラーはコンテナのログにも書きます |
 | `token_usage.json`・`cost_report.json` | API呼び出しごとの記録と費用（下記） |
 | `media_probe.json` | ffprobeとデコードの結果 |
 | `run_log.jsonl` | 状態の推移（FETCHING → FROZEN → GENERATING_SCRIPT → TRANSLATING → QA → SYNTHESIZING_AUDIO → RENDERING → VALIDATING → READY_LOCAL / HOLD） |

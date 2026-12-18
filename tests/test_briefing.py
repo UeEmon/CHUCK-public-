@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 import base64
 import http.client
+import io
 import json
 import math
 import os
@@ -523,6 +524,32 @@ class RunTests(unittest.TestCase):
         self.assertIsNotNone(maker.file('2026-11-03', qa['run_id'], 'audio_fr.wav'))
         briefing = json.loads((out / 'briefing.json').read_text())
         self.assertEqual((set(briefing['segments'][0]['narration']), set(briefing['segments'][0]['subtitles'])), ({'ja', 'fr'}, {'ko'}))
+
+    def test_a_run_stopped_by_an_ai_step_leaves_its_error_and_calls(self):
+        fetched_files(self.tmp.name)
+        times = [FREEZE]
+        maker = b.Briefing(self.tmp.name, clock=lambda: times[0])
+        configure(maker, 'gemini')
+        limits = []
+
+        def generate(cfg, system, user, schema, max_tokens=8000):
+            limits.append((cfg['step'], max_tokens))
+            call = {'step': cfg['step'], 'provider': cfg['provider'], 'model_id': cfg['model'], 'status': 'incomplete', 'usage_kind': 'measured',
+                    'measured': {'input_tokens': 2300, 'output_tokens': 16000}}
+            raise ai.AIError('生成AIの出力が完了しませんでした', call)
+        with patch.object(ai, 'generate_json', generate), patch('sys.stderr', new_callable=io.StringIO) as err:
+            with self.assertRaises(b.BriefingError):
+                maker.run('live', '2026-11-03')
+            times[0] = FREEZE + timedelta(minutes=1)
+            maker.background('live', '2026-11-03', False)
+        self.assertEqual(limits[0], ('script', 16000))  # room for the model's thinking
+        self.assertIn('briefing 2026-11-03 00:00 UTC: script: 生成AIの出力が完了しませんでした', err.getvalue())
+        rows = maker.history()
+        self.assertEqual(rows[0]['release_state'], 'FAILED')
+        self.assertEqual(rows[0]['hold_reasons'], ['GENERATING_SCRIPT: script: 生成AIの出力が完了しませんでした'])
+        failure = json.loads(maker.file('2026-11-03', rows[0]['run_id'], 'failure.json').read_text())
+        self.assertEqual(failure['calls'][0]['measured']['output_tokens'], 16000)  # a failed call may be billed too
+        self.assertNotIn(SECRET, json.dumps(failure))
 
     def test_failing_review_is_asked_again_and_never_cached(self):
         fetched_files(self.tmp.name)

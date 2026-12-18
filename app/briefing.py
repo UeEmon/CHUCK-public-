@@ -1306,7 +1306,14 @@ class Briefing:
                 try:
                     qa = json.loads((run / 'qa_report.json').read_text())
                 except (OSError, ValueError):
-                    continue
+                    try:  # a run an AI step stopped: shown as FAILED with its error
+                        fail = json.loads((run / 'failure.json').read_text())
+                        manifest = json.loads((run / 'sources_manifest.json').read_text())
+                    except (OSError, ValueError):
+                        continue
+                    qa = {'run_date_utc': manifest.get('run_date_utc'), 'edition_hour_utc': manifest.get('edition_hour_utc'), 'run_id': fail.get('run_id'),
+                          'mode': manifest.get('mode'), 'release_state': 'FAILED', 'hold_reasons': [f"{fail.get('state')}: {fail.get('error')}"],
+                          'finished_at': fail.get('at')}
                 rows.append({k: qa.get(k) for k in ('run_date_utc', 'edition_hour_utc', 'run_id', 'mode', 'release_state', 'hold_reasons', 'finished_at')})
         return rows[:30]
 
@@ -1314,7 +1321,7 @@ class Briefing:
         """One output file of a run, by a fixed name pattern only."""
         if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', run_date or '') or not re.fullmatch(r'[0-9TZ-]{16,24}[a-z]{0,8}', run_id or ''):
             return None
-        allowed = (re.fullmatch(r'(briefing|sources_manifest|rights_manifest|qa_report|token_usage|cost_report|media_probe)\.json|space_weather_\d{4}-\d{2}-\d{2}\.mp4|run_log\.jsonl', name or '')
+        allowed = (re.fullmatch(r'(briefing|sources_manifest|rights_manifest|qa_report|token_usage|cost_report|media_probe|failure)\.json|space_weather_\d{4}-\d{2}-\d{2}\.mp4|run_log\.jsonl', name or '')
                    or re.fullmatch(r'(script_|audio_|subtitles/)(' + '|'.join(LANGUAGES) + r')\.(md|wav|srt|vtt)', name or ''))
         path = self.run_dir(run_date, run_id) / name
         return path if allowed and path.is_file() else None
@@ -1395,6 +1402,12 @@ class Briefing:
         threading.Thread(target=self.background, args=(mode, run_date, scheduled, hour), daemon=True).start()
         return True
 
+    def failed(self, out, run_id, error, calls, log):
+        """A run stopped by an AI step still leaves what happened: the error, the step it was in and every call made so
+        far with its measured usage (a failed call may be billed too), in failure.json beside the frozen data."""
+        (out / 'failure.json').write_text(json.dumps({'run_id': run_id, 'at': utc(self.clock()), 'state': self.state, 'error': str(error),
+                                                      'calls': calls, 'log': log}, ensure_ascii=False, indent=1))
+
     def background(self, mode, run_date, scheduled, hour=0):
         try:
             if scheduled and self.refresh:
@@ -1402,6 +1415,7 @@ class Briefing:
             self.run(mode, run_date, scheduled=scheduled, hour=hour)
             self.last_error = None
         except BriefingError as error:
+            print(f'briefing {run_date} {hour:02d}:00 UTC: {error}', file=sys.stderr, flush=True)
             self.last_error = {'at': utc(self.clock()), 'error': str(error)}
         except Exception:
             traceback.print_exc()
@@ -1475,7 +1489,11 @@ class Briefing:
         problems = check_values(values)
         audio, subtitles, written = ai.chosen_languages(state)
         if gates['DATA_COMPLETE']['passed'] and gates['LICENSE_CLEARED']['passed']:
-            texts, review, problems = self.write(values, state, mock, calls, note, problems, written, audio)
+            try:
+                texts, review, problems = self.write(values, state, mock, calls, note, problems, written, audio)
+            except BriefingError as error:
+                self.failed(out, run_id, error, calls, log)
+                raise
             all_slides = slides(facts, run_date, mock, frozen_at)
             problems += check_slides(all_slides)
             gate('LANGUAGES_COMPLETE', texts is not None and all(isinstance(texts.get(l), dict) and all(texts[l].get(s) for s in SEGMENTS) for l in written),
@@ -1483,7 +1501,11 @@ class Briefing:
             if texts is not None and not problems:
                 note('SYNTHESIZING_AUDIO')
                 filled = {lang: {seg: fill(texts[lang][seg], values, lang) for seg in SEGMENTS} for lang in written}
-                pcm, spoken = self.voices(filled, state, mock, calls, out, audio)
+                try:
+                    pcm, spoken = self.voices(filled, state, mock, calls, out, audio)
+                except BriefingError as error:
+                    self.failed(out, run_id, error, calls, log)
+                    raise
                 plan, total = timeline(spoken)
                 for lang in audio:
                     (out / f'audio_{lang}.wav').write_bytes(wav_bytes(track(pcm[lang], plan)))
@@ -1701,7 +1723,7 @@ class Briefing:
         note('GENERATING_SCRIPT')
         allowed = self.allowed(values, 'script', state)
         english = self.text_step('script', state, SCRIPT_SYSTEM, script_request(allowed, state['length']), segment_schema(SEGMENTS), calls,
-                                 self.sent(allowed))
+                                 self.sent(allowed), max_tokens=16000)
         texts['en'] = {seg: ' '.join(str(english.get(seg, '')).split()) for seg in SEGMENTS}
         problems = problems + check_templates(texts, allowed, ('en',))
         if problems:
