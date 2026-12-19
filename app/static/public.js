@@ -199,6 +199,8 @@ Promise.all([PUBLIC_CONFIG,domReady]).then(([cfg])=>{
  const openedTabs=new Set(),openedTab=id=>{if(id&&!openedTabs.has(id)){openedTabs.add(id);beacon('feature',{feature:id});}};
  openedTab(document.querySelector('[data-tab].active')?.dataset.tab);
  document.addEventListener('click',e=>openedTab(e.target.closest?.('[data-tab]')?.dataset.tab),true);
+ // The app also opens tabs itself (the result tab after a calculation, a result from the history), through tab().
+ if(typeof window.tab==='function'){const open=window.tab;window.tab=function(id,...rest){const r=open.call(this,id,...rest);openedTab(id);return r;};}
  const hide=el=>{if(el){el.hidden=true;el.style.display='none';}};
  hide(document.querySelector('[data-tab="positions"]'));hide(document.getElementById('positions'));
  hide(document.getElementById('ai-settings-panel'));hide(document.getElementById('antenna-import-panel'));
