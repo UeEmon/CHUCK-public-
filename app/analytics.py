@@ -38,7 +38,7 @@ PAGES=('/','/catalog.html','/data-licenses.html','/feedback.html')
 LANGUAGES=('ja','en','fr','es','it','pt','de','ko')
 # The app's tabs (index.html data-tab) that visitors can open.
 FEATURES=('prediction','coverage','propagation-chart','diversity','mesh','annual','power','sites','conditions-tab',
-          'space-weather-view','location-presets','antenna-presets','history')
+          'space-weather-view','location-presets','antenna-presets','history','guide','guide-calc')
 # A change of display language in the app, as 'from>to'.
 SWITCHES=tuple(f'{a}>{b}' for a in LANGUAGES for b in LANGUAGES if a!=b)
 RETURNS=('new','returning')

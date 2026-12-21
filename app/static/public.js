@@ -201,6 +201,7 @@ Promise.all([PUBLIC_CONFIG,domReady]).then(([cfg])=>{
  document.addEventListener('click',e=>openedTab(e.target.closest?.('[data-tab]')?.dataset.tab),true);
  // The app also opens tabs itself (the result tab after a calculation, a result from the history), through tab().
  if(typeof window.tab==='function'){const open=window.tab;window.tab=function(id,...rest){const r=open.call(this,id,...rest);openedTab(id);return r;};}
+ firstGuide(openedTab,beacon);
  const hide=el=>{if(el){el.hidden=true;el.style.display='none';}};
  hide(document.querySelector('[data-tab="positions"]'));hide(document.getElementById('positions'));
  hide(document.getElementById('ai-settings-panel'));hide(document.getElementById('antenna-import-panel'));
@@ -234,3 +235,88 @@ Promise.all([PUBLIC_CONFIG,domReady]).then(([cfg])=>{
  }
  loadCatalog().catch(e=>notice(e.message,true));
 });
+
+// A short guide for first-time visitors: choose the two places, then run the 24-hour forecast and read the result.
+// Shown once per browser (until it is finished or closed) and again from the header button; nothing leaves the browser
+// except the usual feature counts ('guide' when it opens, 'guide-calc' when it starts a calculation).
+const GUIDE_STATE='chuck-guide-v1';
+function firstGuide(openedTab,beacon){
+ const actions=document.querySelector('.topline-actions');
+ const dialog=document.createElement('dialog');dialog.id='first-guide';dialog.className='calc-dialog first-guide';dialog.setAttribute('aria-labelledby','first-guide-title');
+ document.body.append(dialog);
+ const el=(tag,text,props={})=>Object.assign(document.createElement(tag),text===undefined?{}:{textContent:text},props);
+ const remember=value=>{try{localStorage.setItem(GUIDE_STATE,value);}catch{/* Storage is optional. */}};
+ const locations=()=>allLocations().filter(p=>p.kind!=='mobile');
+ const name=p=>typeof displayedPresetName==='function'?displayedPresetName(p):p.name;
+ const picker=selected=>{
+  const select=el('select');
+  for(const region of new Set(locations().map(p=>p.region))){
+   const group=el('optgroup');group.label=region;
+   for(const p of locations().filter(p=>p.region===region))group.append(new Option(name(p),p.id));
+   select.append(group);
+  }
+  select.value=selected;if(!select.value&&select.options.length)select.selectedIndex=0;
+  return select;
+ };
+ let tx='',rx='';
+ const step=(number,title,body,buttons)=>{
+  dialog.replaceChildren(el('p','ステップ '+number+' / 4',{className:'eyebrow'}),el('h3',title,{id:'first-guide-title'}),...body,el('div',undefined,{className:'exports first-guide-buttons'}));
+  dialog.querySelector('.first-guide-buttons').append(...buttons);
+  if(!dialog.open)dialog.showModal();
+  dialog.querySelector('select,button.primary')?.focus();
+ };
+ const button=(text,onclick,primary)=>{const b=el('button',text,{type:'button'});if(primary)b.className='primary';b.onclick=onclick;return b;};
+ const close=()=>{remember('closed');dialog.close();};
+ const welcome=()=>step(1,'はじめての方へ：3つの手順で計算してみましょう',[
+   el('p','CHUCKは、2つの地点の間で短波（HF）の電波が、いつ、どの周波数で届きやすいかを予測します。'),
+   el('p','送信する場所と受信する場所を選ぶだけで、今月の24時間の予測を計算できます。アンテナや電力は標準の設定を使い、あとから変えられます。',{className:'hint'})],
+  [button('はじめる →',chooseTx,true),button('今はしない',close)]);
+ const chooseTx=()=>{
+  const select=picker(tx||circuit.tx.location_id);
+  step(2,'送信する場所を選んでください',[el('label','送信地点（TX）',{}),select,el('p','一覧にない場所は、あとで「送受信地点」の「地点を登録・編集」から追加できます。',{className:'hint'})],
+   [button('次へ →',()=>{tx=select.value;chooseRx();},true),button('戻る',welcome)]);
+  dialog.querySelector('label').append(select);
+ };
+ const chooseRx=()=>{
+  const current=rx||circuit.rxs[0]?.location_id;
+  const select=picker(current&&current!==tx?current:(locations().find(p=>p.id!==tx)?.id||''));
+  step(3,'受信する場所を選んでください',[el('label','受信地点（RX）',{}),select,el('p','送信地点と違う場所を選んでください。',{className:'hint'})],
+   [button('次へ →',()=>{if(select.value===tx){select.setCustomValidity('送信地点と違う場所を選んでください。');select.reportValidity();return;}rx=select.value;confirmRun();},true),button('戻る',chooseTx)]);
+  select.oninput=()=>select.setCustomValidity('');
+  dialog.querySelector('label').append(select);
+ };
+ const confirmRun=()=>{
+  const from=locations().find(p=>p.id===tx),to=locations().find(p=>p.id===rx);
+  step(4,'この内容で計算します',[
+    el('p',name(from)+' → '+name(to)),
+    el('p','今月の条件で、24時間の電波の届きやすさを周波数ごとに計算します。数秒〜十数秒かかります。',{className:'hint'})],
+   [button('計算する →',run,true),button('戻る',chooseRx)]);
+ };
+ const run=async()=>{
+  remember('done');dialog.close();
+  $('mesh-mode').checked=false;
+  circuit.tx={...circuit.tx,location_id:tx};
+  circuit.rxs=[{...(circuit.rxs[0]||{antenna_id:circuit.tx.antenna_id,noise:150,polarization:'model'}),location_id:rx}];
+  renderCircuit();beacon('feature',{feature:'guide-calc'});
+  await computeCircuit();
+  if(!result)return;
+  openedTab('prediction');
+  dialog.replaceChildren(el('h3','結果の見方',{id:'first-guide-title'}),
+   el('p','「周波数 × 時刻の信頼度」の表で、色が明るいマスほど、その時刻にその周波数で電波が届きやすいことを表します。'),
+   el('p','「選択時刻の推奨周波数」は、選んだ時刻に最も届きやすい周波数です。表のマスや、表の上の時刻スライダーで時刻を変えられます。',{className:'hint'}),
+   el('p','地点やアンテナを変えて計算し直すには、右（スマートフォンでは下）の「送受信地点」を使ってください。',{className:'hint'}),
+   el('div',undefined,{className:'exports'}));
+  dialog.querySelector('.exports').append(button('閉じる',()=>dialog.close(),true));
+  dialog.showModal();
+  document.getElementById('prediction')?.scrollIntoView({block:'start'});
+ };
+ const open=()=>{beacon('feature',{feature:'guide'});tx='';rx='';welcome();};
+ if(actions){
+  const b=el('button','はじめての方へ',{type:'button',id:'first-guide-open',title:'3つの手順で最初の計算まで案内します'});b.onclick=open;actions.prepend(b);
+ }
+ let seen=null;try{seen=localStorage.getItem(GUIDE_STATE);}catch{seen='unknown';}
+ if(seen)return;
+ // Wait for the place list, then open unless the visitor has already started on their own.
+ let tries=0;const wait=()=>{if(busy||result)return;if(locations().length>1)open();else if(++tries<40)setTimeout(wait,250);};wait();
+}
+

@@ -10,7 +10,7 @@
   ['propagation-chart','Propagation Chart',[]],['diversity','ダイバーシティー予測',['/api/diversity']],['mesh','メッシュ予測',['/api/mesh']],
   ['annual','12か月予測',['/api/annual']],['power','必要な送信電力',['/api/power']],['sites','拠点の候補',['/api/sites']],
   ['conditions-tab','予測条件・宇宙天気',[]],['space-weather-view','宇宙天気の実況・予報',[]],['location-presets','地点プリセット',[]],
-  ['antenna-presets','アンテナプリセット',[]],['history','計算履歴',[]]];
+  ['antenna-presets','アンテナプリセット',[]],['history','計算履歴',[]],['guide','はじめての方へ（案内を開いた回数）',[]],['guide-calc','案内からの計算',[]]];
  const PAGES={'/':'アプリ','/catalog.html':'アンテナ資料の送付','/data-licenses.html':'外部データの出典・ライセンス・利用条件'};
  // Language names stay native, as in the language menu.
  const LANGUAGES={ja:'日本語',en:'English',fr:'Français',es:'Español',it:'Italiano',pt:'Português',de:'Deutsch',ko:'한국어'};

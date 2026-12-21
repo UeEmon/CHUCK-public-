@@ -39,7 +39,8 @@ API={'/api/predict':'24時間予測','/api/coverage':'カバー範囲（1時刻�
      '/api/mesh':'メッシュ予測','/api/annual':'12か月予測','/api/power':'必要な送信電力','/api/sites':'拠点の候補','/api/coverage-stations':'送信所の重ね合わせ'}
 FEATURES={'prediction':'24時間予測','coverage':'カバー範囲','propagation-chart':'Propagation Chart','diversity':'ダイバーシティー予測','mesh':'メッシュ予測',
           'annual':'12か月予測','power':'必要な送信電力','sites':'拠点の候補','conditions-tab':'予測条件・宇宙天気','space-weather-view':'宇宙天気の実況・予報',
-          'location-presets':'地点プリセット','antenna-presets':'アンテナプリセット','history':'計算履歴'}
+          'location-presets':'地点プリセット','antenna-presets':'アンテナプリセット','history':'計算履歴',
+          'guide':'はじめての方へ（案内を開いた回数）','guide-calc':'案内からの計算'}
 PAGES={'/':'アプリ','/catalog.html':'アンテナ資料の送付','/data-licenses.html':'外部データの出典・ライセンス・利用条件','/feedback.html':'不具合の報告・機能の要望'}
 DEVICES={'desktop':'パソコン','mobile':'スマートフォン','tablet':'タブレット'}
 RETURNS={'new':'新規','returning':'再訪'}
