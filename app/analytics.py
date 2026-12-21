@@ -43,7 +43,7 @@ FEATURES=('prediction','coverage','propagation-chart','diversity','mesh','annual
 SWITCHES=tuple(f'{a}>{b}' for a in LANGUAGES for b in LANGUAGES if a!=b)
 RETURNS=('new','returning')
 KINDS=('page','api','limited','lang','bot','country','feature','switch','pv_hour','api_hour','source','campaign',
-       'device','browser','os','return','failed','busy','api_ms','invalid','cancelled')
+       'device','browser','os','return','failed','busy','api_ms','invalid','cancelled','admin_api')
 HOST=re.compile(r'[a-z0-9.-]{1,80}')
 CAMPAIGN=re.compile(r'[A-Za-z0-9_.-]{1,40}')
 # Coarse families only, checked in order (Edge and Opera also say Chrome; Chrome also says Safari).
@@ -219,7 +219,7 @@ class Analytics:
         rows=[dict(day=d,**v) for d,v in daily.items()]
         summary=self.summary([c for c in counts if c[0] in daily],{d:n for d,n in visitors.items() if d in daily})
         return dict(start=start,end=end.date().isoformat(),days=rows,summary=summary,previous=before,previous_start=previous,
-                    pages=totals['page'],api=totals['api'],limited=totals['limited'],failed=totals['failed'],busy=totals['busy'],invalid=totals['invalid'],cancelled=totals['cancelled'],api_ms=totals['api_ms'],
+                    pages=totals['page'],api=totals['api'],limited=totals['limited'],failed=totals['failed'],busy=totals['busy'],invalid=totals['invalid'],cancelled=totals['cancelled'],admin_api=totals['admin_api'],api_ms=totals['api_ms'],
                     languages=totals['lang'],countries=totals['country'],features=totals['feature'],switches=totals['switch'],
                     page_hours=totals['pv_hour'],api_hours=totals['api_hour'],sources=totals['source'],campaigns=totals['campaign'],
                     devices=totals['device'],browsers=totals['browser'],systems=totals['os'],returns=totals['return'],

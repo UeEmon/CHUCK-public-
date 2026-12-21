@@ -272,6 +272,18 @@ class PublicModeTests(unittest.TestCase):
             report=json.loads(self.request('/api/admin/analytics?days=1',admin=True)[1])
             self.assertEqual((report['country_table']['loaded'],report['country_table']['edition']),(True,'2026-12'))
 
+    def test_admin_calculations_are_counted_apart(self):
+        report=lambda:json.loads(self.request('/api/admin/analytics?days=1',admin=True)[1])
+        before=report()
+        self.assertEqual(self.request('/api/predict',dict(tx_lat='north'),admin=True)[0],400)
+        for _ in range(50): # counted just after the response is sent
+            after=report()
+            if after['admin_api'].get('/api/predict',0)>before['admin_api'].get('/api/predict',0):break
+            time.sleep(.05)
+        self.assertEqual(after['admin_api'].get('/api/predict',0)-before['admin_api'].get('/api/predict',0),1)
+        self.assertEqual(after['summary']['api_calls'],before['summary']['api_calls'])
+        self.assertEqual(after['invalid'].get('/api/predict',0),before['invalid'].get('/api/predict',0))
+
     def test_daily_report_endpoints(self):
         self.assertEqual(self.request('/api/admin/analytics-report.pdf')[0],403)
         status,body=self.request('/api/admin/analytics-report.pdf?day=2026-12-01',admin=True)

@@ -467,7 +467,11 @@ class PublicHandler(server.Handler):
         if path=='/api/feedback':return self.send_feedback()
         if path in BEACONS:return self.beacon(path)
         if path.startswith('/api/admin/'):return self.admin_post(path) if self.is_admin() else self.denied()
-        if self.is_admin():return super().do_POST()
+        if self.is_admin():
+            if path not in CALCULATIONS:return super().do_POST()
+            # Calculations from the admin site are kept apart: they are not visitors' use, but are shown for reference.
+            try:return super().do_POST()
+            finally:ANALYTICS.add('admin_api',path)
         if any(path==p or path.startswith(p+'/') for p in ADMIN_POST):return self.denied()
         if path in CALCULATIONS:
             try:length=int(self.headers.get('Content-Length','0'))

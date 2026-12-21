@@ -429,6 +429,8 @@ def build(store,day,site='',kind='daily'):
         rows.append([API.get(k,k),cur['api'].get(k,0),cur['limited'].get(k,0),cur['invalid'].get(k,0),cur['cancelled'].get(k,0),cur['busy'].get(k,0),cur['failed'].get(k,0),avg])
     rest=(A4[0]-2*MARGIN-160)/7
     doc.table(['計算の種類','実行回数','上限で拒否','入力エラー','中止','混雑','失敗','平均時間'],rows,[160]+[rest]*7)
+    admin=sum(cur['admin_api'].values())
+    if admin:doc.note(f'このほかに、管理サイトから {num(admin)}回 計算しました（上の表と実行回数には含みません）。')
     both('ページ別の表示回数','ページ','pages',PAGES)
     both('国・地域別の訪問者','国・地域','countries',lambda k:'不明' if k=='--' else k,limit=8 if kind=='daily' else 15)
     both('表示言語','表示言語','languages',lambda k:'不明' if k=='--' else k)
