@@ -165,6 +165,70 @@ PDFには主な数値と前の期間との比較、推移のグラフ、経路�
 - 管理サイトの「アクセス解析」の下にある「レポートのメール送信」で、設定の状態と送信の履歴を確認し、日報（昨日）・週報（先週）・月報（先月）のPDFのダウンロード（`/api/admin/analytics-report.pdf?kind=daily|weekly|monthly&day=YYYY-MM-DD`、`day` は期間の最終日、月報はその月の任意の日）とテスト送信ができます。
 - PDFの日本語は、PDFビューアーに標準で入っている日本語フォント（HeiseiKakuGo-W5）を指定し、フォントを埋め込んでいません。Adobe Acrobat・macOS・iOS・Chrome などで表示できます。
 
+## 検索エンジン（Google検索など）
+
+公開サイトはGoogle検索などに載るよう、次を返します（`app/seo.py`）。管理サイト（管理者ヘッダー付き）の応答には `X-Robots-Tag: noindex, nofollow` を付け、`robots.txt` は全体を拒否します。
+
+- アプリの画面（`/`）に、説明文（`meta description`）、正規URL（`canonical`）、言語ごとのURLを示す `hreflang`、SNS共有用のOpen Graph、schema.orgの `WebApplication` の構造化データを加えます
+- 言語ごとのURLは、日本語が `/`、ほかが `/?lang=en` のようになります。`?lang=` の付いたURLを開くと、その言語で表示します（保存はしません。画面で言語を選び直すと、アドレスもその言語に変わります）。検索結果には、検索した人の言語の版が出ます
+- `/robots.txt` は `/api/` と管理用ページを除いてクロールを許可し、サイトマップの場所を示します
+- `/sitemap.xml` は8言語のアプリ画面とデータのライセンスのページを載せます
+
+| 環境変数 | 内容 |
+| --- | --- |
+| `CHUCK_SITE_URL` | 公開サイトのURL（例：`https://chuck.example.org`）。正規URL・サイトマップに使います。空ならリバースプロキシが渡す `Host` から `https://<Host>` とします |
+| `CHUCK_GOOGLE_SITE_VERIFICATION` | Google Search Consoleの所有権確認（HTMLタグ）の `content` の値。設定するとアプリの画面に `<meta name="google-site-verification">` を入れます |
+| `CHUCK_BING_SITE_VERIFICATION` | Bing Webmaster Toolsの所有権確認（`msvalidate.01`）の値 |
+
+Google検索に早く載せるには、次の手順でSearch Consoleに登録します。
+
+1. [Google Search Console](https://search.google.com/search-console) で「URLプレフィックス」に公開サイトのURL（末尾の `/` まで）を入力します
+2. 確認方法で「HTMLタグ」を選び、表示された `content="..."` の値を `.env` の `CHUCK_GOOGLE_SITE_VERIFICATION` に設定して、`docker compose -f compose.yaml -f compose.public.yaml up -d` で反映してから「確認」を押します
+3. 左のメニューの「サイトマップ」で `sitemap.xml` を送信します
+4. 「URL検査」で `/` を検査し、「インデックス登録をリクエスト」を押します。載るまでは数日から数週間かかります
+
+公開サイトは2026年12月に `https://168-110-7-225.sslip.io` から `https://chuck.ueemon.com` へ移します（次の節）。Search Consoleには新しいアドレスで登録します。
+
+## ドメイン
+
+| 用途 | アドレス |
+| --- | --- |
+| 公開サイト | `https://chuck.ueemon.com` |
+| 管理サイト | `https://admin.chuck.ueemon.com` |
+| 取得用コンテナの管理画面 | `https://data.chuck.ueemon.com` |
+| 旧アドレス | `https://168-110-7-225.sslip.io`（新しいアドレスへ恒久的に転送） |
+
+DNSには、サーバーのIPアドレス（`168.110.7.225`）を指すAレコードを2つ置きます。
+
+| 種類 | 名前 | 値 |
+| --- | --- | --- |
+| A | `chuck` | `168.110.7.225` |
+| A | `*.chuck` | `168.110.7.225` |
+
+`*.chuck` で `admin.chuck`・`data.chuck` などのサブドメインがすべて同じサーバーに届きます。TLS証明書はCaddyがLet's Encryptから自動で取得するので、DNSが届いていて80番と443番が開いていれば、手作業はいりません。
+
+サーバーでの切り替え：
+
+1. `dig +short chuck.ueemon.com` と `dig +short admin.chuck.ueemon.com` が `168.110.7.225` を返すのを確かめます
+2. Caddyfileの `168-110-7-225.sslip.io` を `chuck.ueemon.com` に置き換え（`CHUCK_DOMAIN` を使っているなら、その値を変えます）、旧アドレスを転送するブロックを足します。旧アドレスの証明書を取り直せるよう、転送のブロックは残しておきます。紙のパンフレットのQRコードや、検索エンジンが覚えた旧アドレスも新しいアドレスに届きます
+
+    ```caddyfile
+    168-110-7-225.sslip.io {
+    	redir https://chuck.ueemon.com{uri} permanent
+    }
+    admin.168-110-7-225.sslip.io {
+    	redir https://admin.chuck.ueemon.com{uri} permanent
+    }
+    data.168-110-7-225.sslip.io {
+    	redir https://data.chuck.ueemon.com{uri} permanent
+    }
+    ```
+
+    旧アドレスのサブドメインは、今のCaddyfileにあるものだけを書きます（ワイルドカードの `*.` はDNS認証が要るので使いません）。
+
+3. `.env` に `CHUCK_SITE_URL=https://chuck.ueemon.com` を足し、`docker compose -f compose.yaml -f compose.public.yaml up -d` とCaddyの再読み込み（`caddy reload` など）を行います
+4. 外部に登録したアドレスを新しいものに変えます：GitHub SponsorsのWebhookのPayload URL（`https://chuck.ueemon.com/api/sponsors/webhook`、[SPONSORS_SETUP.md](SPONSORS_SETUP.md)）、`CHUCK_CONTACT_URL` や `CHUCK_DONATION_URL` に旧アドレスを入れていればその値、外部のNMEA送信元やシリアルブリッジの `--host`（IPアドレスのままでも届きます）
+
 ## 起動
 
 ```sh

@@ -116,6 +116,46 @@ class PublicModeTests(unittest.TestCase):
         # The admin site loads it too, for the links to the admin pages.
         self.assertIn(b'<script src="public.js"></script>',self.request('/',admin=True)[1])
 
+    def test_app_page_carries_search_metadata(self):
+        base='https://127.0.0.1:%d'%self.http.server_port
+        body=self.request('/')[1].decode()
+        self.assertIn('<html lang="ja"',body);self.assertIn('<meta name="description" content="CHUCKは無料',body)
+        self.assertIn(f'<link rel="canonical" href="{base}/">',body)
+        for code in ('ja','en','fr','es','it','pt','de','ko','x-default'):self.assertIn(f'hreflang="{code}"',body)
+        data=json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',body).group(1))
+        self.assertEqual((data['@type'],data['url']),('WebApplication',base+'/'))
+        english=self.request('/?lang=en')[1].decode()
+        self.assertIn('<html lang="en"',english);self.assertIn(f'<link rel="canonical" href="{base}/?lang=en">',english)
+        self.assertIn('content="CHUCK is a free web app',english)
+        # An unknown language falls back to the Japanese page; no verification tag until one is configured.
+        self.assertIn(f'<link rel="canonical" href="{base}/">',self.request('/?lang=xx')[1].decode())
+        self.assertNotIn('google-site-verification',body)
+        with unittest.mock.patch.dict(os.environ,{'CHUCK_GOOGLE_SITE_VERIFICATION':'abc_123-X','CHUCK_SITE_URL':'https://chuck.example/'}):
+            body=self.request('/')[1].decode()
+        self.assertIn('<meta name="google-site-verification" content="abc_123-X">',body)
+        self.assertIn('<link rel="canonical" href="https://chuck.example/">',body)
+
+    def test_robots_and_sitemap(self):
+        base='https://127.0.0.1:%d'%self.http.server_port
+        status,robots=self.request('/robots.txt')
+        self.assertEqual(status,200);robots=robots.decode()
+        self.assertIn('Disallow: /api/',robots);self.assertIn('Disallow: /analytics-admin.html',robots)
+        self.assertIn(f'Sitemap: {base}/sitemap.xml',robots)
+        # The admin site keeps every page out of search results.
+        self.assertEqual(self.request('/robots.txt',admin=True)[1],b'User-agent: *\nDisallow: /\n')
+        status,sitemap=self.request('/sitemap.xml')
+        self.assertEqual(status,200)
+        import xml.etree.ElementTree as ET
+        root=ET.fromstring(sitemap)
+        locs=[e.text for e in root.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+        self.assertEqual(locs[:2],[base+'/',base+'/?lang=en']);self.assertIn(base+'/data-licenses.html',locs)
+        self.assertEqual(len(locs),9)
+
+    def test_admin_site_is_noindex(self):
+        req=urllib.request.Request(self.url+'/',headers={'X-Chuck-Admin':SECRET})
+        with urllib.request.urlopen(req) as r:self.assertEqual(r.headers['X-Robots-Tag'],'noindex, nofollow')
+        with urllib.request.urlopen(self.url+'/') as r:self.assertIsNone(r.headers['X-Robots-Tag'])
+
     def test_live_positions_are_rejected(self):
         p=dict(tx_lat=35.3,tx_lon=139.67,rx_lat=13.45,rx_lon=144.75,year=2026,month=10)
         self.assertEqual(self.request('/api/predict',dict(p,rx_position=dict(source='a',id='b')))[0],400)

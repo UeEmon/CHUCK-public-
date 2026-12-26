@@ -1,0 +1,34 @@
+{
+ "ja": {
+  "title": "CHUCK — HF電波伝搬予測（VOACAP）",
+  "description": "CHUCKは無料で使えるHF（短波）電波伝搬予測のWebアプリです。VOACAPエンジンで地点間の24時間予測と推奨周波数、カバー範囲マップ、12か月予測、必要な送信電力、宇宙天気の実況・予報をブラウザで確認できます。"
+ },
+ "en": {
+  "title": "CHUCK — HF Radio Propagation Prediction (VOACAP)",
+  "description": "CHUCK is a free web app for HF (shortwave) radio propagation prediction. With the VOACAP engine it shows 24-hour point-to-point predictions and recommended frequencies, coverage maps, 12-month outlooks, required transmit power and space weather in your browser."
+ },
+ "fr": {
+  "title": "CHUCK — Prévision de propagation HF (VOACAP)",
+  "description": "CHUCK est une application web gratuite de prévision de propagation HF (ondes courtes). Avec le moteur VOACAP, elle affiche les prévisions point à point sur 24 heures et les fréquences recommandées, les cartes de couverture, les prévisions sur 12 mois, la puissance d’émission nécessaire et la météo spatiale."
+ },
+ "es": {
+  "title": "CHUCK — Predicción de propagación HF (VOACAP)",
+  "description": "CHUCK es una aplicación web gratuita de predicción de propagación HF (onda corta). Con el motor VOACAP muestra predicciones punto a punto de 24 horas y frecuencias recomendadas, mapas de cobertura, previsiones de 12 meses, la potencia de transmisión necesaria y el clima espacial."
+ },
+ "it": {
+  "title": "CHUCK — Previsione di propagazione HF (VOACAP)",
+  "description": "CHUCK è un’applicazione web gratuita per la previsione della propagazione HF (onde corte). Con il motore VOACAP mostra previsioni punto-punto sulle 24 ore e frequenze consigliate, mappe di copertura, previsioni a 12 mesi, la potenza di trasmissione necessaria e il meteo spaziale."
+ },
+ "pt": {
+  "title": "CHUCK — Previsão de propagação HF (VOACAP)",
+  "description": "CHUCK é uma aplicação web gratuita de previsão de propagação HF (ondas curtas). Com o motor VOACAP mostra previsões ponto a ponto de 24 horas e frequências recomendadas, mapas de cobertura, previsões de 12 meses, a potência de transmissão necessária e o clima espacial."
+ },
+ "de": {
+  "title": "CHUCK — KW-Ausbreitungsvorhersage (VOACAP)",
+  "description": "CHUCK ist eine kostenlose Web-App zur Vorhersage der KW-Ausbreitung (HF, Kurzwelle). Mit der VOACAP-Engine zeigt sie 24-Stunden-Vorhersagen zwischen zwei Orten mit empfohlenen Frequenzen, Abdeckungskarten, 12-Monats-Vorhersagen, die nötige Sendeleistung und das Weltraumwetter."
+ },
+ "ko": {
+  "title": "CHUCK — HF 전파 예측 (VOACAP)",
+  "description": "CHUCK은 무료로 사용할 수 있는 HF(단파) 전파 예측 웹 앱입니다. VOACAP 엔진으로 지점 간 24시간 예측과 권장 주파수, 커버리지 지도, 12개월 예측, 필요한 송신 전력, 우주 기상 실황·예보를 브라우저에서 확인할 수 있습니다."
+ }
+}

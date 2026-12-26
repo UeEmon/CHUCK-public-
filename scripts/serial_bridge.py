@@ -6,7 +6,7 @@ connected to a PC near the device. This program reads its NMEA sentences and
 forwards them to the position gateway's TCP/UDP input with the station's
 stream key, reconnecting when either side drops.
 
-  python3 scripts/serial_bridge.py /dev/ttyUSB0 --host 168.110.7.225 --port 10120
+  python3 scripts/serial_bridge.py /dev/ttyUSB0 --host chuck.ueemon.com --port 10120
   python3 scripts/serial_bridge.py COM3 --baud 38400 --udp ...      (Windows needs pyserial)
   python3 scripts/serial_bridge.py --list                           (candidate ports)
 
@@ -273,7 +273,7 @@ def main(argv=None):
     parser.add_argument('device', nargs='?', help='シリアルポート（/dev/ttyUSB0、/dev/cu.usbserial-…、COM3）。- で標準入力')
     parser.add_argument('--list', action='store_true', help='候補のシリアルポートを表示して終了')
     parser.add_argument('--baud', type=int, default=4800, help='通信速度（既定4800。AISや高速GPSは38400など）')
-    parser.add_argument('--host', help='ゲートウェイのホスト（例 168.110.7.225）')
+    parser.add_argument('--host', help='ゲートウェイのホスト（例 chuck.ueemon.com）')
     parser.add_argument('--port', type=int, default=10120, help='ゲートウェイのTCP・UDPポート（既定10120）')
     parser.add_argument('--udp', action='store_true', help='TCPの代わりにUDPで送る')
     parser.add_argument('--key-file', help='受信キーを書いたファイル（既定は環境変数 HF_GATEWAY_STREAM_KEY）')

@@ -11,7 +11,7 @@ SHOTS = REPO / 'docs/manual/images'
 OUT = REPO / 'dist/brochure'
 OUT.mkdir(parents=True, exist_ok=True)
 
-SITE_URL = 'https://168-110-7-225.sslip.io'
+SITE_URL = 'https://chuck.ueemon.com'
 REPO_URL = sys.argv[1] if len(sys.argv) > 1 else 'https://github.com/UeEmon/CHUCK-public-'
 
 

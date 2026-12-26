@@ -10,9 +10,11 @@
   for(const tag of preferred){const base=String(tag).toLowerCase().split(/[-_]/)[0];if(locales.includes(base))return base;}
   return 'en';
  }
- let locale='ja',saved=null;
+ // A link such as /?lang=en (what search engines list for each language) wins over both, without being saved.
+ let locale='ja',saved=null,linked=null;
+ try{linked=new URLSearchParams(location.search).get('lang');}catch{/* No query. */}
  try{saved=localStorage.getItem('hf-language');}catch{/* Storage is optional. */}
- locale=locales.includes(saved)?saved:browserLanguage();
+ locale=locales.includes(linked)?linked:locales.includes(saved)?saved:browserLanguage();
  const escape=s=>s.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
  const templates=Object.entries(HF_MESSAGES).filter(([k])=>k.includes('{')).map(([source,values])=>{
   const names=[],parts=source.split(/(\{[a-z]+\})/);const regex=new RegExp('^'+parts.map(part=>{if(/^\{[a-z]+\}$/.test(part)){names.push(part.slice(1,-1));return '(.+?)';}return escape(part);}).join('')+'$');
@@ -53,6 +55,8 @@
   if(!locales.includes(value))return;locale=value;document.documentElement.lang=value;
   const select=document.getElementById('language');if(select)select.value=value;
   if(persist)try{localStorage.setItem('hf-language',value);}catch{/* Still apply for this session. */}
+  // After an explicit choice the address follows it, so a reload or a shared link keeps that language.
+  if(persist&&locales.includes(linked))try{const url=new URL(location.href);if(value==='ja')url.searchParams.delete('lang');else url.searchParams.set('lang',value);history.replaceState(history.state,'',url);linked=value;}catch{/* Keep the address. */}
   visit(document.documentElement);
   window.dispatchEvent(new CustomEvent('hf-language-change',{detail:{language:value}}));
  }

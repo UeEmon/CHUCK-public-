@@ -17,6 +17,8 @@ cleanly. This module only wraps it:
   or stored addresses (analytics.py) and shown on the admin site.
 * Visitors can send bug reports and feature requests, filed as GitHub Issues
   with a token only the server holds (feedback.py).
+* Search engines get a description, hreflang links and structured data on the
+  app page, robots.txt and sitemap.xml; the admin site is kept out (seo.py).
 """
 import base64
 from collections import deque
@@ -37,6 +39,7 @@ import donations
 import feedback
 import geoip
 import public_data
+import seo
 import server
 
 ADMIN_HEADER='X-Chuck-Admin'
@@ -329,6 +332,8 @@ class PublicHandler(server.Handler):
             # A fresh signed token per form load; the report must come back with it a few seconds later.
             return self.json(200,dict(enabled=FEEDBACK.enabled(),token=FEEDBACK.form_token() if FEEDBACK.enabled() else None))
         if path.startswith('/api/admin/'):return self.admin_get(path) if admin else self.denied()
+        if path=='/robots.txt':return self.send(200,seo.robots(self.site_url(),admin),'text/plain; charset=utf-8')
+        if path=='/sitemap.xml' and not admin:return self.send(200,seo.sitemap(self.site_url()),'application/xml; charset=utf-8')
         # Admins get public.js too: it adds the links to the admin pages and otherwise leaves them alone.
         if path in ('/','/index.html'):
             if not admin:self.count_page(path)
@@ -356,7 +361,16 @@ class PublicHandler(server.Handler):
         html=html.replace(tag,tag+'<script src="public.js"></script>',1)
         # Translations for the public layer must load before i18n.js builds its tables.
         messages='<script src="i18n-messages.js"></script>'
-        self.send(200,html.replace(messages,messages+'<script src="public-messages.js"></script>',1),'text/html; charset=utf-8')
+        html=html.replace(messages,messages+'<script src="public-messages.js"></script>',1)
+        self.send(200,seo.apply(html,self.site_url(),seo.language(parse_qs(urlparse(self.path).query))),'text/html; charset=utf-8')
+
+    def site_url(self):
+        return seo.site_url(self.headers.get('Host',''))
+
+    def end_headers(self):
+        # The admin site sits behind a password, but say so in case a link to it leaks.
+        if getattr(self,'headers',None) is not None and self.is_admin():self.send_header('X-Robots-Tag','noindex, nofollow')
+        super().end_headers()
 
     def same_origin(self):
         host=self.headers.get('Host','')

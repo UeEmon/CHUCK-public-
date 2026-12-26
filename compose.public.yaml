@@ -30,6 +30,11 @@ services:
       GITHUB_SPONSORS_WEBHOOK_SECRET: "${GITHUB_SPONSORS_WEBHOOK_SECRET:-}"
       # Monthly running cost in US dollars for the donation meter (0 hides the meter).
       CHUCK_MONTHLY_COST_USD: "${CHUCK_MONTHLY_COST_USD:-0}"
+      # Search engines (docs/PUBLIC_DEPLOYMENT.md): the public URL for canonical links and the sitemap (empty: https://<Host>),
+      # and the content of the Google Search Console / Bing Webmaster Tools verification meta tags.
+      CHUCK_SITE_URL: "${CHUCK_SITE_URL:-}"
+      CHUCK_GOOGLE_SITE_VERIFICATION: "${CHUCK_GOOGLE_SITE_VERIFICATION:-}"
+      CHUCK_BING_SITE_VERIFICATION: "${CHUCK_BING_SITE_VERIFICATION:-}"
       # Bug reports and feature requests become GitHub Issues (docs/PUBLIC_DEPLOYMENT.md). Both empty hides the form.
       CHUCK_FEEDBACK_REPO: "${CHUCK_FEEDBACK_REPO:-}"
       CHUCK_FEEDBACK_GITHUB_TOKEN: "${CHUCK_FEEDBACK_GITHUB_TOKEN:-}"

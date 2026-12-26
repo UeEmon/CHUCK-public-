@@ -29,13 +29,13 @@ GPS ──シリアル/USB── PC（serial_bridge.py） ──TCP/UDP 10120＋
 
    ```sh
    export HF_GATEWAY_STREAM_KEY='（管理画面で表示された受信キー）'
-   python3 scripts/serial_bridge.py /dev/ttyUSB0 --host 168.110.7.225 --port 10120
+   python3 scripts/serial_bridge.py /dev/ttyUSB0 --host chuck.ueemon.com --port 10120
    ```
 
    ```bat
    rem Windows
    set HF_GATEWAY_STREAM_KEY=（受信キー）
-   py scripts\serial_bridge.py COM3 --host 168.110.7.225 --port 10120
+   py scripts\serial_bridge.py COM3 --host chuck.ueemon.com --port 10120
    ```
 
    ファイルで渡す場合は `--key-file station.key`（所有者だけが読める権限にします）。
@@ -84,7 +84,7 @@ Wants=network-online.target
 User=pi
 Group=dialout
 EnvironmentFile=/etc/chuck-serial.env
-ExecStart=/usr/bin/python3 /home/pi/CHUCK/scripts/serial_bridge.py /dev/serial/by-id/usb-XXXX --host 168.110.7.225 --port 10120
+ExecStart=/usr/bin/python3 /home/pi/CHUCK/scripts/serial_bridge.py /dev/serial/by-id/usb-XXXX --host chuck.ueemon.com --port 10120
 Restart=always
 RestartSec=5
 
